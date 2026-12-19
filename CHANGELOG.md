@@ -6,16 +6,16 @@ For the limitations of the current release, see [Limits](docs/REFERENCE.md#limit
 
 | Release | Date | Main change |
 |---|---|---|
-| 0.1.5 | 2026-12-18 | A rebuilt screen, sessions saved automatically and working copies of chart files |
+| 0.1.6 | 2026-12-19 | A rebuilt screen, sessions saved automatically and working copies of chart files |
 | 0.1.4 | 2026-11-20 | Chart settings from Astrolog files, the Moon and single-letter commands |
 | 0.1.3 | 2026-11-07 | Consistent treatment of all bodies |
 | 0.1.2 | 2026-10-27 | Named sessions and a separate folder for chart files |
 | 0.1.1 | 2026-10-25 | Fixes for a chart's own city and Save defaults |
 | 0.1.0 | 2026-10-25 | First release |
 
-From 0.1.5 onwards, a release has these parts, each left out when empty: Before updating, New, Changed, Fixed, Known faults and Technical changes. Earlier releases keep their original format.
+From 0.1.6 onwards, a release has these parts, each left out when empty: Before updating, New, Changed, Fixed, Known faults and Technical changes. Earlier releases keep their original format.
 
-## [0.1.5] - 2026-12-19
+## [0.1.6] - 2026-12-19
 
 Sextile has a new screen, rebuilt around the chart under the cursor. Move between charts and planets to follow their positions, aspects and events in Details.
 
@@ -23,7 +23,7 @@ Sessions are saved automatically. Each chart you open has a working copy in the 
 
 Astrolog 8.00 still calculates the positions, aspects and events.
 
-See [Update](https://github.com/cruiserxyz/sextile/blob/v0.1.5/docs/REFERENCE.md#update) for installation instructions, and Known faults below for seven cases that give no warning on screen.
+See [Update](https://github.com/cruiserxyz/sextile/blob/v0.1.6/docs/REFERENCE.md#update) for installation instructions, and Known faults below for seven cases that give no warning on screen.
 
 ### New
 
@@ -127,8 +127,7 @@ Seven faults can occur without a warning on screen. Each is listed with what you
 
 **Positions**
 
-1. **Less precise positions outside the ephemeris files.** Before 1200, from 2400, or when a planet or Moon file is missing, Astrolog uses its built-in formulas, and Sextile does not say so. In one chart of 1990 the difference was under a second of arc for the Moon and Pluto; that one case sets no bound for other bodies or dates. *What you can do:* the Docker installation brings the files for 1200 to
-   2400. Outside those years there is no check on screen.
+1. **Less precise positions outside the ephemeris files.** Before 1200, from 2400, or when a planet or Moon file is missing, Astrolog uses its built-in formulas, and Sextile does not say so. In one chart of 1990 the difference was under a second of arc for the Moon and Pluto; that one case sets no bound for other bodies or dates. *What you can do:* the Docker installation brings the files for 1200 to 2400. Outside those years there is no check on screen.
 2. **The retrograde mark at the Moon's Nodes can be wrong.** The mean Node has no mark. At the true Node the mark can show during direct motion or be missing during retrograde motion. The positions are right. *What you can do:* compare the Node's positions on two dates. The mean Node always moves backwards.
 
 **What the screen shows**
@@ -140,7 +139,7 @@ Seven faults can occur without a warning on screen. Each is listed with what you
 **Files**
 
 6. **Some changes to an original chart file go unnoticed.** A zodiac, house system or Node form changed in the file outside Sextile is not picked up; the session goes on with its earlier copy. Nothing is lost. *What you can do:* make these changes in Sextile: `,` `z` for the zodiac, `,` `u` for the houses and `,` `t` for the Nodes and Lilith.
-7. **Yes can be taken before every changed chart is on screen.** When many chart files changed outside Sextile, Yes in the question can be accepted before the last of them is shown. *What you can do:* a larger terminal window shows them all. Each replaced version stays in the session's revisions; [Sessions](https://github.com/cruiserxyz/sextile/blob/v0.1.5/docs/REFERENCE.md#sessions) says how to restore one.
+7. **Yes can be taken before every changed chart is on screen.** When many chart files changed outside Sextile, Yes in the question can be accepted before the last of them is shown. *What you can do:* a larger terminal window shows them all. Each replaced version stays in the session's revisions; [Sessions](https://github.com/cruiserxyz/sextile/blob/v0.1.6/docs/REFERENCE.md#sessions) says how to restore one.
 
 <details>
 <summary>Technical changes</summary>
