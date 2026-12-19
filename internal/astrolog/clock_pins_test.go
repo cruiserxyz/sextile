@@ -14,11 +14,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/cruiserxyz/sextile/internal/payload"
 	"github.com/cruiserxyz/sextile/internal/recipe"
+	"github.com/cruiserxyz/sextile/pkg/aspect"
 )
 
 var allClocks = []Clock{
@@ -36,11 +38,29 @@ func clockName(c Clock) string {
 	return h + "/" + d
 }
 
-// withClock holds c for the test and restores the default after it.
+// testClock is the clock the test's questions are made with: withClock sets
+// it for the test, and the helpers below and the requests the tests build
+// carry it, as a screen's question carries its own.
+var testClock Clock
+
+// withClock makes c the test's clock and restores the default after it.
 func withClock(t *testing.T, c Clock) {
 	t.Helper()
-	SetClock(c)
-	t.Cleanup(func() { SetClock(Clock{}) })
+	testClock = c
+	t.Cleanup(func() { testClock = Clock{} })
+}
+
+// testCtx is a context for a chart call made in the test's clock.
+func testCtx() context.Context { return WithClock(context.Background(), testClock) }
+
+// parseTimeline is ParseTimeline in the test's clock.
+func parseTimeline(out string, zone *time.Location, reg aspect.Registry, aspects aspect.AspectRegistry) ([]TimelineRow, error) {
+	return ParseTimeline(out, testClock, zone, reg, aspects)
+}
+
+// readVoidSearch is ReadVoidSearch in the test's clock.
+func readVoidSearch(out string, offset int, reg aspect.Registry, aspects aspect.AspectRegistry) ([]TimelineRow, error) {
+	return ReadVoidSearch(out, testClock, offset, reg, aspects)
 }
 
 func wantPinTokens(c Clock) (hours, dates string) {
@@ -101,7 +121,7 @@ func TestEveryDisplayCallPinsTheClock(t *testing.T) {
 					projs = []recipe.Projection{recipe.Aspects{}, recipe.AspectsRawReport(), recipe.WheelImage{Render: recipe.DefaultWheelRender()}}
 				}
 				for _, p := range projs {
-					plan, err := Compile(spec, p)
+					plan, err := CompileAt(spec, p, testClock)
 					if err != nil {
 						t.Fatalf("%s/%s: %v", name, p.Label(), err)
 					}
@@ -113,7 +133,7 @@ func TestEveryDisplayCallPinsTheClock(t *testing.T) {
 			}
 			// The second argv path: the timeline searches.
 			natal := &TimelineNatal{When: time.Date(1990, 5, 1, 12, 0, 0, 0, time.UTC), Lon: 4.9, Lat: 52.37}
-			req := TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Natal: natal}
+			req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Natal: natal}
 			for _, src := range []TimelineSource{TimelineTransit, TimelineSky, TimelineReturn} {
 				call, err := TimelineCall(src, TimelineSegment{Offset: 3600}, req)
 				if err != nil {
@@ -129,7 +149,7 @@ func TestEveryDisplayCallPinsTheClock(t *testing.T) {
 		for _, c := range allClocks {
 			withClock(t, c)
 			spec := fixtureSpec(t, recipe.Comparison{Primary: fixLondon, Secondary: fixTromso}, recipe.Placidus, recipe.Tropical)
-			out, err := ComputeCrossAspects(context.Background(), spec)
+			out, err := ComputeCrossAspects(testCtx(), spec)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -194,7 +214,7 @@ var namedZoneCases = []zoneCase{
 	{"kathmandu", "Asia/Kathmandu", time.Date(2026, 3, 1, 6, 1, 0, 0, time.UTC)},
 	{"lord howe summer", "Australia/Lord_Howe", time.Date(2026, 1, 10, 12, 1, 0, 0, time.UTC)},
 	{"lord howe winter", "Australia/Lord_Howe", time.Date(2026, 7, 10, 12, 1, 0, 0, time.UTC)},
-	// Measured by the independent review: unnudged -qj prints cusp 5 as 0Sag19,
+	// Measured: unnudged -qj prints cusp 5 as 0Sag19,
 	// a chart call on a different instant as 0Sag20. Every call sends one.
 	{"review instant 2026-10-05 00:00:16 UTC", "Europe/Amsterdam", time.Date(2026, 10, 5, 0, 0, 16, 0, time.UTC)},
 	{"amsterdam repeated hour first", "Europe/Amsterdam", time.Date(2026, 10, 25, 0, 31, 0, 0, time.UTC)},
@@ -216,8 +236,9 @@ func zoned(jd float64, tz string) recipe.MomentAtPlace {
 }
 
 // independentZZ derives the expected -zZ pair from the IANA data alone, by a
-// different route than the compiler: the standard offset is the smallest
-// offset the zone holds at any fortnight of the year.
+// different route than the compiler: walking a fortnight at a time, the
+// standard offset is the one the zone held the last time it was off daylight
+// time, else the next time, within 400 days.
 func independentZZ(t *testing.T, tz string, utc time.Time) (zone, dst string, wall time.Time) {
 	t.Helper()
 	loc, err := time.LoadLocation(tz)
@@ -226,10 +247,13 @@ func independentZZ(t *testing.T, tz string, utc time.Time) (zone, dst string, wa
 	}
 	wall = utc.In(loc)
 	_, total := wall.Zone()
-	std := total
-	for d := -200; d <= 200; d += 14 {
-		if _, o := wall.AddDate(0, 0, d).Zone(); o < std {
-			std = o
+	std, found := total, false
+	for _, step := range []int{-14, 14} {
+		for d := step; !found && d >= -400 && d <= 400; d += step {
+			if p := wall.AddDate(0, 0, d); !p.IsDST() {
+				_, std = p.Zone()
+				found = true
+			}
 		}
 	}
 	if wall.IsDST() && total-std == 3600 {
@@ -305,7 +329,7 @@ func TestChartCallShowsItsOwnClock(t *testing.T) {
 		}
 
 		// The chart call's own header reads the chart's clock.
-		got, err := ComputeChart(context.Background(), chartSpecFor(t, zoned(jd, tz)))
+		got, err := ComputeChart(testCtx(), chartSpecFor(t, zoned(jd, tz)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,7 +339,7 @@ func TestChartCallShowsItsOwnClock(t *testing.T) {
 
 		// It equals the same chart's local raw-report header.
 		local := recipe.LocalMomentAtPlace{JD: jd, Lon: 4.9, Lat: 52.3667, TZ: tz}
-		report, _, err := ComputeRawReport(context.Background(), chartSpecFor(t, local), recipe.AspectsRawReport())
+		report, _, err := computeRawText(testCtx(), chartSpecFor(t, local), recipe.AspectsRawReport())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -337,9 +361,33 @@ func TestChartCallShowsItsOwnClock(t *testing.T) {
 	if len(zones) < 100 {
 		t.Fatalf("atlas gave %d zones", len(zones))
 	}
+	var mu sync.Mutex
 	live, valueChecks := 0, 0
 	valuesDone := map[string]int{}
-	for zi, tz := range zones {
+	// The zones side by side (each its own subtest; the clock set above is
+	// only read); the counts below are read once every zone has run.
+	t.Run("zones", func(t *testing.T) {
+		for zi, tz := range zones {
+			t.Run(tz, func(t *testing.T) {
+				t.Parallel()
+				zoneProperty(t, zi, tz, &mu, &live, &valueChecks, valuesDone)
+			})
+		}
+	})
+	if live < 20 {
+		t.Errorf("only %d live headers checked", live)
+	}
+	if len(valuesDone) != len(zones) {
+		t.Errorf("values compared for %d of %d zones", len(valuesDone), len(zones))
+	}
+	t.Logf("value comparisons: %d instants over %d zones", valueChecks, len(valuesDone))
+}
+
+// zoneProperty checks one atlas zone at every probe instant: the compiled pin,
+// the values against the twins, and (for every twelfth zone) the live header.
+func zoneProperty(t *testing.T, zi int, tz string, mu *sync.Mutex, live, valueChecks *int, valuesDone map[string]int) {
+	t.Helper()
+	{
 		loc, err := time.LoadLocation(tz)
 		if err != nil {
 			t.Fatalf("atlas zone %s: %v", tz, err)
@@ -356,15 +404,21 @@ func TestChartCallShowsItsOwnClock(t *testing.T) {
 			}
 			// Values (C4 as a property): at EVERY probe instant, both sides of
 			// every transition in the year and of local midnight, for every zone.
+			mu.Lock()
 			valuesDone[tz]++
-			valueChecks++
-			got, err := ComputeChart(context.Background(), chartSpecFor(t, zoned(GregorianToJD(utc), tz)))
+			*valueChecks++
+			mu.Unlock()
+			got, err := ComputeChart(testCtx(), chartSpecFor(t, zoned(GregorianToJD(utc), tz)))
 			if err != nil {
 				t.Fatalf("%s %s: %v", tz, utc, err)
 			}
 			compareValues(t, tz, utc, got, true)
-			if zi%12 == 0 && live < 40 {
-				live++
+			// every twelfth zone, the first forty of them: the same zones on
+			// every run, whatever order the zones finish in
+			if zi%12 == 0 && zi/12 < 40 {
+				mu.Lock()
+				*live++
+				mu.Unlock()
 				out := runInvocation(t, inv)
 				if h, want := headerOf(t, out), header24(wall, wd, wz); h != want {
 					t.Errorf("%s %s: header %q, want %q", tz, utc, h, want)
@@ -372,13 +426,6 @@ func TestChartCallShowsItsOwnClock(t *testing.T) {
 			}
 		}
 	}
-	if live < 20 {
-		t.Errorf("only %d live headers checked", live)
-	}
-	if len(valuesDone) != len(zones) {
-		t.Errorf("values compared for %d of %d zones", len(valuesDone), len(zones))
-	}
-	t.Logf("value comparisons: %d instants over %d zones", valueChecks, len(valuesDone))
 }
 
 // compareValues is C4's value clause: the chart call (with -zZ) parses to the
@@ -404,7 +451,7 @@ func compareValues(t *testing.T, tz string, utc time.Time, got payload.RawOutput
 		t.Fatalf("%s %s: %v", tz, utc, err)
 	}
 	if wheel {
-		wheelPath, err := ComputeChart(context.Background(), chartSpecFor(t, recipe.MomentAtPlace{JD: jd, Lon: 4.9, Lat: 52.3667}))
+		wheelPath, err := ComputeChart(testCtx(), chartSpecFor(t, recipe.MomentAtPlace{JD: jd, Lon: 4.9, Lat: 52.3667}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -481,7 +528,7 @@ func TestPairReportRefusesADisabledEphemeris(t *testing.T) {
 		Secondary: recipe.LocalMomentAtPlace{JD: 2451545.25, Lon: 18.95, Lat: 69.6, TZ: "Europe/Oslo"},
 		Relation:  recipe.Synastry,
 	}
-	_, err := ComputeCrossAspects(context.Background(), fixtureSpec(t, pair, recipe.Placidus, recipe.Tropical))
+	_, err := ComputeCrossAspects(testCtx(), fixtureSpec(t, pair, recipe.Placidus, recipe.Tropical))
 	if !errors.Is(err, ErrEphemerisDisabled) {
 		t.Fatalf("err = %v, want ErrEphemerisDisabled", err)
 	}
@@ -542,13 +589,6 @@ func TestEveryCallSendsOneInstant(t *testing.T) {
 				for _, p := range []recipe.Projection{recipe.Positions{}, recipe.Aspects{}, recipe.ChartRawReport(), recipe.AspectsRawReport(), recipe.WheelImage{Render: recipe.DefaultWheelRender()}} {
 					got[name+"/"+p.Label()] = qjWord(t, name+"/"+p.Label(), compileOne(t, spec, p).Argv)
 				}
-				bundle, err := CompileBundle(spec, recipe.Positions{}, recipe.WheelImage{Render: recipe.DefaultWheelRender()})
-				if err != nil {
-					t.Fatal(err)
-				}
-				for i, plan := range bundle.Plans {
-					got[name+"/bundle"+strconv.Itoa(i)] = qjWord(t, name+" bundle", plan.Invocations[0].Argv)
-				}
 			}
 			for k, v := range got {
 				if v != want {
@@ -579,7 +619,7 @@ func TestEveryCallSendsOneInstant(t *testing.T) {
 			if orig, ok := originals[c.name]; ok {
 				natalWhen = orig // the original, not a rebuild from the truncated Julian Day
 			}
-			call, err := TimelineCall(TimelineTransit, TimelineSegment{Offset: 0}, TimelineRequest{
+			call, err := TimelineCall(TimelineTransit, TimelineSegment{Offset: 0}, TimelineRequest{Clock: testClock,
 				Year: 2026, Month: time.October, Zone: time.UTC,
 				Natal: &TimelineNatal{When: natalWhen, Lon: 4.9, Lat: 52.37},
 			})

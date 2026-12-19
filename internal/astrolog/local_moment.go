@@ -110,13 +110,16 @@ func zoneOffset(t time.Time) int {
 	return off
 }
 
-// standardOffset is the offset (seconds east) of the zone's standard time
-// around t: the offset of the nearest instant, probing outward a week at a
-// time for up to a year either way, at which the zone is not in daylight
-// time. ok is false for a zone that is never off daylight time nearby.
+// standardOffset is the offset (seconds east) of the standard time that t's
+// daylight time is added to: the zone's last standard time before t, probing
+// back a week at a time for up to a year, else its first standard time after
+// t within a year. Looking back first keeps the record's own word where a zone
+// changes its rules within the year: Alberta's daylight time of October 2026
+// is added to its old standard time, not to the permanent time it takes in
+// November. ok is false for a zone that is never off daylight time nearby.
 func standardOffset(t time.Time) (int, bool) {
-	for d := 1; d <= 53; d++ {
-		for _, sign := range []int{-1, 1} {
+	for _, sign := range []int{-1, 1} {
+		for d := 1; d <= 53; d++ {
 			p := t.AddDate(0, 0, sign*7*d)
 			if !p.IsDST() {
 				return zoneOffset(p), true
@@ -129,6 +132,7 @@ func standardOffset(t time.Time) (int, bool) {
 // DaylightHour says whether t's clock is its zone's standard time plus one
 // hour: the daylight time Astrolog's DT flag states. A zone whose data marks
 // another shift as daylight (Ireland's winter, Lord Howe's half hour) is not.
+// derivation: zone.daylight
 func DaylightHour(t time.Time) bool {
 	if !t.IsDST() {
 		return false
@@ -146,6 +150,7 @@ const lmtName = "LMT"
 // the local mean time of the place's own longitude, named `LMT`. Astrolog's
 // LMT is the longitude over 15 (calc.cpp:1229); it is counted from the whole
 // arc-minute every call sends as -zl, four seconds of clock to the minute.
+// derivation: zone.now-lmt
 func NowZone(t time.Time, tz string, lon float64) (*time.Location, error) {
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
@@ -154,5 +159,10 @@ func NowZone(t time.Time, tz string, lon float64) (*time.Location, error) {
 	if name, _ := t.In(loc).Zone(); name != lmtName {
 		return loc, nil
 	}
-	return time.FixedZone(lmtName, int(math.Round(lon*60))*4), nil
+	return meanTimeZone(lon), nil
+}
+
+// meanTimeZone is the local mean time of lon, as Astrolog counts its `LMT`.
+func meanTimeZone(lon float64) *time.Location {
+	return time.FixedZone(lmtName, int(math.Round(lon*60))*4)
 }

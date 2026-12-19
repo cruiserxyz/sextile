@@ -9,7 +9,6 @@ package astrolog
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -79,13 +78,6 @@ func useDataDir(t *testing.T, dir string) {
 	t.Chdir(t.TempDir())
 }
 
-func needAstrolog(t *testing.T) {
-	t.Helper()
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary test")
-	}
-}
-
 // underBoth runs f once against the unmodified data directory and once against
 // the hostile one, and returns both answers.
 func underBoth[T any](t *testing.T, f func() T) (clean, hostile T) {
@@ -95,6 +87,17 @@ func underBoth[T any](t *testing.T, f func() T) (clean, hostile T) {
 	clean = f()
 	useDataDir(t, hostileDir)
 	hostile = f()
+	return clean, hostile
+}
+
+// underBothCtx is underBoth for work that takes a context: the clean and the
+// hostile folder ride on the context (withDataDir), not on the process, so
+// callers may run side by side.
+func underBothCtx[T any](t *testing.T, f func(context.Context) T) (clean, hostile T) {
+	t.Helper()
+	ctx := context.Background()
+	clean = f(withDataDir(ctx, dataDirWith(t)))
+	hostile = f(withDataDir(ctx, dataDirWith(t, hostileLines...)))
 	return clean, hostile
 }
 
@@ -530,7 +533,7 @@ func TestLocalRawReportUsesPinnedFrame(t *testing.T) {
 				t.Fatalf("local raw report argv lacks the band: %q", inv.Argv)
 			}
 			clean, hostile := underBoth(t, func() string {
-				out, _, err := ComputeRawReport(context.Background(), spec, recipe.ChartRawReport())
+				out, _, err := computeRawText(context.Background(), spec, recipe.ChartRawReport())
 				if err != nil {
 					t.Fatalf("ComputeRawReport: %v", err)
 				}
@@ -625,7 +628,7 @@ func TestCrossDetailsReportUsesPinnedFrame(t *testing.T) {
 					t.Fatalf("%s argv lacks the band: %q", rep.Label(), inv.Argv)
 				}
 				clean, hostile := underBoth(t, func() string {
-					out, _, err := ComputeRawReport(context.Background(), spec, rep)
+					out, _, err := computeRawText(context.Background(), spec, rep)
 					if err != nil {
 						t.Fatalf("ComputeRawReport: %v", err)
 					}
@@ -695,19 +698,26 @@ func TestTimelineCallCarriesFrameBand(t *testing.T) {
 func TestHostAstrologAsCannotMoveTimeline(t *testing.T) {
 	needAstrolog(t)
 	zone := time.FixedZone("UTC+1", 3600)
+	request := func(t *testing.T, c frameCase, src TimelineSource) TimelineRequest {
+		req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: zone, Houses: c.houses, Zodiac: c.zodiac, Defaults: measuredSets, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
+		if src != TimelineSky {
+			req.Natal = liveNatal
+		}
+		return req
+	}
 	for _, c := range frameCases() {
 		for _, src := range []TimelineSource{TimelineSky, TimelineTransit, TimelineReturn} {
+			// The searches, clean and hostile, side by side: each carries its
+			// own data folder (withDataDir), and the band stays as it is.
 			t.Run(c.name+"/"+src.String(), func(t *testing.T) {
-				req := TimelineRequest{Year: 2026, Month: time.October, Zone: zone, Houses: c.houses, Zodiac: c.zodiac, Defaults: measuredSets, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
-				if src != TimelineSky {
-					req.Natal = liveNatal
-				}
+				t.Parallel()
+				req := request(t, c, src)
 				type answer struct {
 					Lines    []string
 					Commands []string
 				}
-				run := func() answer {
-					rows, cmds, err := ComputeTimeline(context.Background(), req, []TimelineSource{src}, nil)
+				run := func(ctx context.Context) answer {
+					rows, cmds, err := computeTimeline(ctx, req, []TimelineSource{src}, nil)
 					if err != nil {
 						t.Fatalf("ComputeTimeline: %v", err)
 					}
@@ -718,15 +728,19 @@ func TestHostAstrologAsCannotMoveTimeline(t *testing.T) {
 					a.Commands = cmds
 					return a
 				}
-				clean, hostile := underBoth(t, run)
+				clean, hostile := underBothCtx(t, run)
 				if len(clean.Lines) < 1 || len(hostile.Lines) < 1 {
 					t.Fatalf("a search parsed no rows (clean %d, hostile %d): two empty parses must never compare equal", len(clean.Lines), len(hostile.Lines))
 				}
 				if !reflect.DeepEqual(clean, hostile) {
 					t.Errorf("hostile astrolog.as moved the %s search\nclean   %q\nhostile %q", src, clean.Lines[:min(3, len(clean.Lines))], hostile.Lines[:min(3, len(hostile.Lines))])
 				}
-				// Control: the same call with its frame band cut out is moved by
-				// the hostile file.
+			})
+			// Control, one at a time (it takes the host band off for the whole
+			// process; Go runs it before the parallel searches resume): the same
+			// call with its frame band cut out is moved by the hostile file.
+			t.Run(c.name+"/"+src.String()+"/control", func(t *testing.T) {
+				req := request(t, c, src)
 				seg := TimelineSegments(2026, time.October, zone)[0]
 				call, err := TimelineCall(src, seg, req)
 				if err != nil {
@@ -744,15 +758,17 @@ func TestHostAstrologAsCannotMoveTimeline(t *testing.T) {
 					t.Fatalf("no frame band in %q", argv)
 				}
 				rawCall := newBodyCall(slices.Concat(argv[:cut], argv[cut+len(frame):]), call.band)
-				rawOut := func() string {
-					out, _, err := RunTimelineSearch(context.Background(), rawCall)
+				rawOut := func(ctx context.Context) string {
+					out, _, err := RunTimelineSearch(ctx, rawCall)
 					if err != nil {
 						t.Fatal(err)
 					}
 					return out
 				}
+				// through underBothCtx, the path the searches above take: a
+				// folder that did not reach Astrolog fails here
 				restore := dropHostBand()
-				rc, rh := underBoth(t, rawOut)
+				rc, rh := underBothCtx(t, rawOut)
 				restore()
 				if rc == rh {
 					t.Errorf("a raw %s search without the pin is not moved by the hostile file: the control proves nothing", src)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"testing"
@@ -48,9 +47,7 @@ var (
 // the chart's place in the call. Skipped without astrolog, which ./check
 // refuses anyway.
 func TestMultiWheelFirstCastChartIsTheInnerRing(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary ring-order test")
-	}
+	needAstrolog(t)
 	ctx := context.Background()
 	charts := []orderChart{
 		{name: "A", t: time.Date(1961, 1, 11, 12, 0, 0, 0, time.UTC), argv: []string{"-qa", "1", "11", "1961", "12:00", "0", "0:00W", "51:30N"}, lo: 270, hi: 300},

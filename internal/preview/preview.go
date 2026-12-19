@@ -1,15 +1,19 @@
-// Package preview displays a chart image through one of three configured
-// preview backends. It is a side-effecting helper that knows
-// nothing about astrology: callers hand it rendered SVG bytes, the ui triggers
-// it via a tea.Cmd, and astrolog remains the image producer.
+// Package preview shows the wheel picture in one of three ways (decision
+// 0066). It knows nothing about astrology: the screen hands it the picture's
+// bytes from an ask, and Astrolog makes the picture.
 //
-// The xdg backends write a private stable file and launch xdg-open directly or
-// inside $TERMINAL. The http backend starts the WSL browser server, keeps the
-// current image in memory, and opens it through cmd.exe.
+// The terminal way writes a private file in the run's temp folder and runs
+// xdg-open on it inside $TERMINAL. Quit stops the terminal's process group and
+// removes the file; a program xdg-open hands the picture to outside that group
+// (one started by the desktop) is the user's own, and is left as it is. The browser way serves the picture at a
+// local address and opens the Windows browser through cmd.exe; the address
+// way serves it and opens nothing.
 package preview
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -18,10 +22,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/cruiserxyz/sextile/internal/astrolog"
 	_ "github.com/cruiserxyz/sextile/internal/env"
@@ -32,7 +40,6 @@ import (
 var preferredAddress = "127.0.0.1:5307"
 
 const (
-	modeXD         = "xdg"
 	modeTerminalXD = "terminal-xdg"
 	modeHTTP       = "http"
 	// modeServe is the http preview for a machine with no browser to launch
@@ -63,15 +70,47 @@ var (
 	legacyOpened   bool
 	legacyProcess  *exec.Cmd
 	viewerClosed   bool
-	// legacyDone is closed the moment the owned viewer's Wait returns, so Show
-	// sees an exit at once rather than when the Wait goroutine gets the lock.
+	// legacyDone is closed the moment the owned viewer's terminal exits, so
+	// Show sees an exit at once rather than when the watching goroutine gets
+	// the lock.
 	legacyDone chan struct{}
-	// viewerGroups holds the process group of the live terminal viewer and of
-	// every closed one that left a member behind, so quit stops them all. A
-	// group with no member left is dropped when its terminal exits: its id may
-	// then be reused, and quit must never signal someone else's processes.
-	viewerGroups []int
+	// legacyEnded is the end of the viewer the last launch started, which
+	// Publish hands to the screen once; nil when no launch is to be watched.
+	legacyEnded chan error
+	// viewers are every terminal viewer this run started, live or closed. A
+	// closed one's terminal is not reaped until quit (or a session's end), so
+	// its process id, which is its group's, cannot be given to anyone else:
+	// stop signals only groups that are this run's own.
+	viewers []*viewer
 )
+
+// viewer is one terminal viewer: its process, and release, closed by stop
+// once its group was signalled, after which its terminal is reaped.
+type viewer struct {
+	cmd     *exec.Cmd
+	release chan struct{}
+	// n is the launch's number (launches when it started)
+	n int
+	// lost is a terminal whose exit could not be watched: it may have been
+	// reaped, so its group id is not this run's to signal. It is set before
+	// the watcher takes the lock, so a stop that runs first sees it.
+	lost atomic.Bool
+}
+
+// viewerStatusName is the file a viewer's shell writes xdg-open's exit
+// status to, beside the picture; each launch has its own (launches counts
+// them), so an earlier viewer's status is never read as a later one's.
+const viewerStatusName = "viewer-status-"
+
+var launches int
+
+// ViewerFailed is a viewer that ended without showing the picture: xdg-open
+// stopped with a status other than 0. Its text is the Log's plain why.
+type ViewerFailed struct{ Status int }
+
+func (e *ViewerFailed) Error() string {
+	return "the viewer stopped with error " + strconv.Itoa(e.Status)
+}
 
 // pngSignature opens every PNG file.
 var pngSignature = []byte("\x89PNG\r\n\x1a\n")
@@ -107,12 +146,14 @@ var launchBrowser = func(url string) error {
 	return cmd.Run()
 }
 
-var launchXDGBrowser = func(path string) error {
-	return xdgBrowserCommand(path).Start()
-}
-
+// launchTerminalXDGBrowser starts the viewer on path; it runs under
+// previewMu. Its end is watched: the terminal's exit is seen without reaping
+// it (WNOWAIT), the status xdg-open left is read, and the end goes to
+// legacyEnded.
 var launchTerminalXDGBrowser = func(path string) error {
-	cmd, err := terminalXDGBrowserCommand(path)
+	launches++
+	status := filepath.Join(filepath.Dir(path), viewerStatusName+strconv.Itoa(launches))
+	cmd, err := terminalXDGBrowserCommand(path, status)
 	if err != nil {
 		return err
 	}
@@ -120,48 +161,67 @@ var launchTerminalXDGBrowser = func(path string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	done := make(chan struct{})
-	legacyProcess = cmd
-	legacyDone = done
-	viewerGroups = append(viewerGroups, cmd.Process.Pid)
+	v := &viewer{cmd: cmd, release: make(chan struct{}), n: launches}
+	done, ended := make(chan struct{}), make(chan error, 1)
+	legacyProcess, legacyDone, legacyEnded = cmd, done, ended
+	viewers = append(viewers, v)
 	go func() {
-		_ = cmd.Wait()
+		v.lost.Store(!awaitExit(cmd.Process.Pid))
 		close(done)
-		viewerExited(cmd)
+		ended <- viewerExited(v, status)
+		close(ended)
+		<-v.release
+		_ = cmd.Wait()
 	}()
 	return nil
 }
 
-// viewerExited records that the terminal viewer this package launched has
-// exited: the operator closed it (operator, 2026-10-05: "when the wheel
-// terminal instance is closed, it cannot be reopened"). The process is the
-// viewer's handle; its exit is the fact, not a guess. The next Show launches a
-// new one when asked (RequestOpen), and a follow refresh gets ErrViewerClosed. It runs on the Wait goroutine and
-// changes nothing for a process this package no longer owns (replaced, or
-// cleaned up at quit).
-func viewerExited(cmd *exec.Cmd) {
-	previewMu.Lock()
-	defer previewMu.Unlock()
-	dropEmptyGroupLocked(cmd.Process.Pid)
-	if legacyProcess != cmd {
-		return
-	}
-	noteViewerExitLocked()
-}
-
-// dropEmptyGroupLocked forgets group when no process is left in it. While a
-// member lives the id cannot be reused, so keeping it is safe.
-func dropEmptyGroupLocked(group int) {
-	if err := syscall.Kill(-group, 0); !errors.Is(err, syscall.ESRCH) {
-		return
-	}
-	kept := viewerGroups[:0]
-	for _, g := range viewerGroups {
-		if g != group {
-			kept = append(kept, g)
+// awaitExit returns once process pid has exited, leaving it unreaped; false
+// when the wait failed, and the process may be gone already.
+func awaitExit(pid int) bool {
+	var info unix.Siginfo
+	for {
+		err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT, nil)
+		if !errors.Is(err, syscall.EINTR) {
+			return err == nil
 		}
 	}
-	viewerGroups = kept
+}
+
+// viewerExited records that a terminal viewer this package launched has
+// exited, and answers how it ended. xdg-open's status other than 0 is a
+// viewer that never showed the picture: its folder goes at once, as after a
+// launch that failed. Any other end is the operator closing it (operator,
+// 2026-10-05: "when the wheel terminal instance is closed, it cannot be
+// reopened"): the next Show launches a new one when asked (RequestOpen), and a
+// follow refresh gets ErrViewerClosed. A process this package no longer owns
+// (replaced, or stopped by Reset or Cleanup) changes nothing here.
+func viewerExited(v *viewer, status string) error {
+	previewMu.Lock()
+	defer previewMu.Unlock()
+	if !slices.Contains(viewers, v) {
+		return nil
+	}
+	if legacyProcess == v.cmd {
+		noteViewerExitLocked()
+	}
+	raw, err := os.ReadFile(status)
+	_ = os.Remove(status) // read once; nothing reads it again
+	if err != nil {
+		return nil
+	}
+	code, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || code == 0 {
+		return nil
+	}
+	// a viewer launched since (an open in the exit's window) keeps the
+	// folder; one that cannot be removed is kept for stop to try again
+	if v.n == launches && legacyDir != "" && filepath.Dir(status) == legacyDir {
+		if os.RemoveAll(legacyDir) == nil {
+			legacyDir, legacyPath = "", ""
+		}
+	}
+	return &ViewerFailed{Status: code}
 }
 
 // noteViewerExitLocked applies a recorded exit of the owned viewer, if its
@@ -179,32 +239,83 @@ func noteViewerExitLocked() {
 	}
 	legacyProcess = nil
 	legacyDone = nil
+	legacyEnded = nil
 	legacyOpened = false
 	viewerClosed = true
 }
 
-func xdgBrowserCommand(path string) *exec.Cmd {
-	return exec.Command("xdg-open", path)
-}
-
-func terminalXDGBrowserCommand(path string) (*exec.Cmd, error) {
+// terminalXDGBrowserCommand runs xdg-open on path in $TERMINAL, through a
+// shell that writes xdg-open's exit status to status. Both paths reach the
+// shell as arguments, never inside its script.
+func terminalXDGBrowserCommand(path, status string) (*exec.Cmd, error) {
 	term := os.Getenv("TERMINAL")
 	if term == "" {
 		return nil, fmt.Errorf("TERMINAL is not set (needed to host xdg-open)")
 	}
-	return exec.Command(term, "-e", "xdg-open", path), nil
+	return exec.Command(term, "-e", "sh", "-c", `xdg-open "$1"; echo $? > "$2"`, "sh", path, status), nil
+}
+
+// findViewer says whether the terminal way's programs are there: $TERMINAL
+// and xdg-open. The picture's file is written only once they are (0066).
+var findViewer = func() error {
+	term := os.Getenv("TERMINAL")
+	if term == "" {
+		return fmt.Errorf("TERMINAL is not set (needed to host xdg-open)")
+	}
+	for _, p := range []string{term, "xdg-open"} {
+		if _, err := exec.LookPath(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// way is the setting's way to show the wheel ("terminal", "browser",
+// "address"), set by UseWay; SEXTILE_PREVIEW_MODE, which the launcher sets,
+// wins over it.
+var way string
+
+// wayModes are the setting's words for the three ways.
+var wayModes = map[string]string{"terminal": modeTerminalXD, "browser": modeHTTP, "address": modeServe}
+
+// UseWay sets the setting's way to show the wheel, read at each opening.
+func UseWay(w string) {
+	previewMu.Lock()
+	defer previewMu.Unlock()
+	way = w
+}
+
+// FromEnvironment is the way SEXTILE_PREVIEW_MODE sets, in the setting's
+// words, and whether it sets one: the settings popup says the row's value
+// comes from there.
+func FromEnvironment() (string, bool) {
+	mode := os.Getenv(previewModeEnv)
+	for w, m := range wayModes {
+		if m == mode {
+			return w, true
+		}
+	}
+	// a word that is none of the three is still the launcher's: the rows show
+	// it, and the wheel says it cannot use it
+	return mode, mode != ""
 }
 
 func selectedMode() (string, error) {
 	mode := os.Getenv(previewModeEnv)
 	if mode == "" {
+		if m, ok := wayModes[way]; ok {
+			return m, nil
+		}
 		return modeTerminalXD, nil
 	}
+	if m, ok := wayModes[mode]; ok {
+		return m, nil // the launcher may name the way in the setting's words
+	}
 	switch mode {
-	case modeXD, modeTerminalXD, modeHTTP, modeServe:
+	case modeTerminalXD, modeHTTP, modeServe:
 		return mode, nil
 	default:
-		return "", fmt.Errorf("preview: %s=%q — want xdg, terminal-xdg, http, or serve", previewModeEnv, mode)
+		return "", fmt.Errorf("preview: %s=%q, want terminal-xdg, http or serve", previewModeEnv, mode)
 	}
 }
 
@@ -221,6 +332,73 @@ func RequestOpen() {
 func requestOpenLocked() {
 	noteViewerExitLocked()
 	viewerClosed = false
+}
+
+// openSeq is the press the preview follows (Open), 0 for none; shownN the
+// number of the last publish shown. A picture of another press, or one
+// older than the last shown, is not shown.
+var openSeq, shownN uint64
+
+// runToken names this run on the page's version, so a browser tab left open
+// on an earlier run's picture sees a new version.
+var runToken = func() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}()
+
+// ErrOlderPress is Publish's answer to a picture of a press the preview no
+// longer follows: one on its way when the user pressed again.
+var ErrOlderPress = errors.New("preview: a picture of an older press")
+
+// Open is the user's press seq asking to see the wheel: it follows that press
+// from now on, and a viewer the user closed is un-closed (RequestOpen).
+func Open(seq uint64) {
+	previewMu.Lock()
+	defer previewMu.Unlock()
+	openSeq = seq
+	requestOpenLocked()
+}
+
+// Way is the way the wheel is shown in, in the setting's words: the
+// launcher's (SEXTILE_PREVIEW_MODE), else the setting's (UseWay), else the
+// terminal.
+func Way() string {
+	previewMu.Lock()
+	defer previewMu.Unlock()
+	if w, ok := FromEnvironment(); ok {
+		return w
+	}
+	if _, ok := wayModes[way]; ok {
+		return way
+	}
+	return "terminal"
+}
+
+// Publish shows img, the picture of press seq and publish n (rising with each
+// publish asked), checked under the same lock that Close and Cleanup take: a
+// picture of a press the preview does not follow, one older than the last
+// shown, or one after the wheel was closed or the session ended, is never
+// shown. It answers the address the picture is served at, "" for the
+// terminal way, and for a picture a terminal viewer shows, that viewer's end,
+// the same channel for every publish it shows: one value, nil when it was
+// closed, a *ViewerFailed when it never showed the picture.
+func Publish(seq, n uint64, img []byte) (string, <-chan error, error) {
+	previewMu.Lock()
+	defer previewMu.Unlock()
+	if seq == 0 || seq != openSeq || n <= shownN {
+		return "", nil, ErrOlderPress
+	}
+	shownN = n
+	addr, err := showLocked(img)
+	if mode, _ := selectedMode(); mode == modeTerminalXD {
+		addr = ""
+	}
+	var ended <-chan error
+	if mode, _ := selectedMode(); err == nil && mode == modeTerminalXD && legacyEnded != nil {
+		ended = legacyEnded
+	}
+	return addr, ended, err
 }
 
 // Show publishes img at the session's stable browser URL. The first call
@@ -246,7 +424,7 @@ func showLocked(img []byte) (string, error) {
 		return "", err
 	}
 	if mode != modeHTTP && mode != modeServe {
-		return showXDGLocked(img, mode)
+		return showTerminalLocked(img)
 	}
 	return showHTTPLocked(img, mode == modeServe)
 }
@@ -282,7 +460,12 @@ func showHTTPLocked(img []byte, serveOnly bool) (string, error) {
 	return previewURL, nil
 }
 
-func showXDGLocked(img []byte, mode string) (string, error) {
+func showTerminalLocked(img []byte) (string, error) {
+	if !legacyOpened {
+		if err := findViewer(); err != nil {
+			return "", fmt.Errorf("preview: no viewer: %w", err)
+		}
+	}
 	if legacyPath == "" {
 		base, err := astrolog.PrivateTempBase()
 		if err != nil {
@@ -299,14 +482,11 @@ func showXDGLocked(img []byte, mode string) (string, error) {
 		return legacyPath, fmt.Errorf("preview: write image: %w", err)
 	}
 	if !legacyOpened {
-		var err error
-		if mode == modeXD {
-			err = launchXDGBrowser(legacyPath)
-		} else {
-			err = launchTerminalXDGBrowser(legacyPath)
-		}
-		if err != nil {
-			return legacyPath, fmt.Errorf("preview: launch %s: %w", mode, err)
+		if err := launchTerminalXDGBrowser(legacyPath); err != nil {
+			// No viewer holds the picture: it does not stay on disk.
+			_ = os.RemoveAll(legacyDir)
+			legacyDir, legacyPath = "", ""
+			return "", fmt.Errorf("preview: launch %s: %w", modeTerminalXD, err)
 		}
 		legacyOpened = true
 	}
@@ -321,6 +501,7 @@ func showXDGLocked(img []byte, mode string) (string, error) {
 // (the xdg backends, or nothing shown yet) it does nothing.
 func Close() error {
 	previewMu.Lock()
+	openSeq = 0
 	server := previewServer
 	if server == nil {
 		previewMu.Unlock()
@@ -339,11 +520,22 @@ func Close() error {
 	return nil
 }
 
-// Cleanup stops the HTTP server and drops the chart bytes. Safe to call when
-// the preview was never opened or has already been cleaned up.
-func Cleanup() error {
+// Cleanup ends the preview for the program: what Reset does, and no picture
+// is shown after it. Safe to call when the preview was never opened or has
+// already been cleaned up.
+func Cleanup() error { return stop(true) }
+
+// Reset ends what a screen showed: the server stops, the terminal viewer and
+// the picture's file go, and no press is followed, so a publish on its way
+// shows nothing. The next screen may open the wheel again.
+func Reset() error { return stop(false) }
+
+// stop is Cleanup when end is set, else Reset.
+func stop(end bool) error {
 	previewMu.Lock()
-	previewEnd = true
+	previewEnd = previewEnd || end
+	// the next screen numbers its presses and publishes from the start
+	openSeq, shownN = 0, 0
 	server := previewServer
 	previewServer = nil
 	previewImage = nil
@@ -353,27 +545,41 @@ func Cleanup() error {
 	legacyDir = ""
 	legacyPath = ""
 	legacyOpened = false
-	groups := viewerGroups
-	viewerGroups = nil
+	stopped := viewers
+	viewers = nil
 	legacyProcess = nil
 	legacyDone = nil
+	legacyEnded = nil
 	viewerClosed = false
 	previewMu.Unlock()
 
+	// every step runs whatever an earlier one answered: the viewers are
+	// stopped first, so a picture that cannot be removed is at least no
+	// longer shown; the run's end removes the run's folder, this one in it
+	var stopErr error
+	keep := func(err error) {
+		if stopErr == nil {
+			stopErr = err
+		}
+	}
+	for _, v := range stopped {
+		// a terminal not yet reaped holds its group id for this run; one whose
+		// exit could not be watched may have been reaped, and is not signalled
+		if !v.lost.Load() {
+			if err := syscall.Kill(-v.cmd.Process.Pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+				keep(fmt.Errorf("preview: stop terminal viewer: %w", err))
+			}
+		}
+		close(v.release)
+	}
 	if server != nil {
 		if err := server.Close(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("preview: close server: %w", err)
+			keep(fmt.Errorf("preview: close server: %w", err))
 		}
 	}
 	if dir != "" {
 		if err := os.RemoveAll(dir); err != nil {
-			return fmt.Errorf("preview: remove image directory: %w", err)
-		}
-	}
-	var stopErr error
-	for _, group := range groups {
-		if err := syscall.Kill(-group, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) && stopErr == nil {
-			stopErr = fmt.Errorf("preview: stop terminal viewer: %w", err)
+			keep(fmt.Errorf("preview: remove image directory: %w", err))
 		}
 	}
 	return stopErr
@@ -438,13 +644,15 @@ func servePreview(w http.ResponseWriter, r *http.Request) {
 		previewMu.RLock()
 		ext := chartExtension(previewPNG)
 		previewMu.RUnlock()
-		_, _ = w.Write([]byte(strings.ReplaceAll(previewPage, "{{ext}}", ext)))
+		_, _ = w.Write([]byte(strings.NewReplacer("{{ext}}", ext, "{{run}}", runToken).Replace(previewPage)))
 	case "/version":
 		previewMu.RLock()
 		version := previewVersion
 		previewMu.RUnlock()
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = fmt.Fprint(w, version)
+		// The run's token goes with the number: a tab left open on another
+		// run's picture never takes this run's first picture for its own.
+		_, _ = fmt.Fprintf(w, "%s-%d", runToken, version)
 	case "/chart.svg", "/chart.png":
 		previewMu.RLock()
 		img := append([]byte(nil), previewImage...)
@@ -490,21 +698,32 @@ img{display:block;width:100vw;height:100vh;object-fit:contain}
 <img id="chart" alt="Sextile chart">
 <script>
 const chart=document.querySelector('#chart');
+// The run that served this page: a version of another run is another
+// client's picture, never taken for a refresh of this one.
+const run='{{run}}';
 let shown='';
 // A format change while this tab is open (wheel_format) leaves it asking for the
 // other file: load the page again, which asks for the right one.
 chart.onerror=()=>setTimeout(()=>location.reload(),1000);
+// A picture no longer served is not kept on screen: Sextile closed the wheel
+// or ended.
+function blank(){chart.removeAttribute('src');shown='';}
 async function refresh(){
   try{
     const response=await fetch('/version',{cache:'no-store'});
-    if(response.ok){
+    if(!response.ok){blank();}else{
       const next=(await response.text()).trim();
-      if(next!==shown){
+      if(!next.startsWith(run+'-')){
+        // Another run serves this address now: its picture is shown only
+        // through its own page, so the page is loaded again once it answers.
+        blank();
+        if((await fetch('/',{cache:'no-store'})).ok){location.reload();return;}
+      }else if(next!==shown){
         chart.src='/chart.{{ext}}?v='+encodeURIComponent(next);
         shown=next;
       }
     }
-  }catch(_){}
+  }catch(_){blank();}
   setTimeout(refresh,250);
 }
 refresh();

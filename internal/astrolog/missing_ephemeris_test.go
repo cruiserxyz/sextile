@@ -39,6 +39,7 @@ func sansMissing(r payload.RawOutput) payload.RawOutput {
 	r.MissingEphemeris = nil
 	r.Said = ""
 	r.Commands = make([]string, len(r.Commands))
+	r.PositionsCommand = ""
 	return r
 }
 

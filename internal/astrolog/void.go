@@ -4,52 +4,43 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
-	"strings"
+	"strconv"
 	"time"
 
 	"github.com/cruiserxyz/sextile/internal/recipe"
 	"github.com/cruiserxyz/sextile/pkg/aspect"
 )
 
-// The void search is ONE Astrolog year search (`-dY 2`, two years) over the
-// Moon's events: every row with the Moon, filtered by Astrolog's own
+// The void search is Astrolog's month search (`-qm <month> <year> -dm`) over
+// the Moon's events: every row with the Moon, filtered by Astrolog's own
 // AstroExpression event filter (`-~d`), over the objects up to Pluto and the
 // five aspects Astrolog's void-of-course rule counts (FAspectVoid, extern.h:
-// Con, Opp, Squ, Tri, Sex). It exists because the month search misses a void
-// whose sign change falls in the next month (Astrolog_8.0 NEXT.md BUG 9) and
-// overflows once a month holds too many events (BUG 8). The two years put the
-// moment at least six months from either end. Spec: specs/moon-observatory.md,
-// slice L.
+// Con, Opp, Squ, Tri, Sex). A month search steps 48 times a day, as a day
+// search does (charts3.cpp: a year search steps a tenth as often and prints
+// some instants a minute earlier). This file holds the call and reads its
+// rows; which rows make a void is the void's owner's (question).
 
 // ErrVoidRegistry means the registry has no unique Pluto or no unique Moon, so
 // the void search cannot say which objects and which Moon to ask for.
 var ErrVoidRegistry = errors.New("astrolog: void search: the registry has no unique Moon and Pluto")
 
-// VoidRequest is everything a void search depends on: the moment it must
-// cover, the fixed offset the rows are printed in, the zodiac, and the
+// VoidRequest is everything a void search depends on: the month in Astrolog's
+// calendar, the fixed offset the rows are printed in, the frame, and the
 // registry that names the objects.
 type VoidRequest struct {
-	Moment   time.Time
-	Offset   int
-	Houses   recipe.HouseSystem
-	Zodiac   recipe.Zodiac
+	Year   int
+	Month  time.Month
+	Offset int
+	Houses recipe.HouseSystem
+	Zodiac recipe.Zodiac
+	// Clock is how the search prints its times and the reader reads them.
+	Clock    Clock
 	Registry aspect.Registry
 	// AspectRegistry is the binary's aspect list, which reads the rows' aspects.
 	AspectRegistry aspect.AspectRegistry
 	// LeftOut, when set, collects what the search left out (see LeftOut).
 	LeftOut *LeftOut
-}
-
-// VoidFirstYear is the first of the search's two years: the moment's year Y-1
-// when it falls in January to June, else Y.
-func VoidFirstYear(moment time.Time, offset int) int {
-	y, m, _ := AstrologCalendar{}.DateOf(moment, offset)
-	if m <= time.June {
-		return y - 1
-	}
-	return y
 }
 
 // voidAspects are Astrolog's Con, Opp, Squ, Tri and Sex: the aspects
@@ -80,17 +71,21 @@ func VoidCall(req VoidRequest) (BodyCall, error) {
 	if err != nil {
 		return BodyCall{}, err
 	}
-	argv := []string{"-z", formatSearchZone(req.Offset), "-qy", fmt.Sprint(VoidFirstYear(req.Moment, req.Offset)), "-dY", "2"}
+	if req.Month < time.January || req.Month > time.December {
+		return BodyCall{}, fmt.Errorf("astrolog: VoidCall: month %d out of range", int(req.Month))
+	}
+	argv := []string{"-z", formatSearchZone(req.Offset), "-qm", strconv.Itoa(int(req.Month)), strconv.Itoa(req.Year), "-dm"}
 	frame, err := frameBand(req.Houses, req.Zodiac)
 	if err != nil {
 		return BodyCall{}, err
 	}
 	argv = append(argv, frame...)
 	argv = append(argv, reformPin...)
-	argv = append(argv, CurrentClock().Pins()...)
+	argv = append(argv, req.Clock.Pins()...)
 	band := newBand(emitShowList(flagMainShow, objects), emitShowList(flagAspectShow, voidAspects), moonEventFilter(moon))
 	call := newBodyCall(append(argv, band.tokens...), band).asSearch()
 	call.Registry, call.Aspects, call.Objects = req.Registry, req.AspectRegistry, objects
+	call.Clock = req.Clock
 	if req.LeftOut != nil {
 		call = call.reportingLeftOut(&req.LeftOut.Bodies).reportingLeftOutLines(&req.LeftOut.Lines)
 	}
@@ -100,103 +95,73 @@ func VoidCall(req VoidRequest) (BodyCall, error) {
 // moonEventFilter is Astrolog's `-~d` event filter: the first object is the
 // Moon, or the event is an aspect whose second object is the Moon (`@v > 0`
 // leaves out another body's sign change whose sign number equals the Moon's
-// number). It is the one hook a call sets; ReadVoids refuses output it did not
-// apply to, because an AstroExpression that fails does so silently.
+// number). It is the one hook a call sets; ReadVoidSearch refuses output it did
+// not apply to, because an AstroExpression that fails does so silently.
 func moonEventFilter(moon int) []string {
-	return []string{"-~d", fmt.Sprintf("Or Equ @u %d And Gt @v 0 Equ @w %d", moon, moon)}
+	return []string{flagEventHook, fmt.Sprintf("Or Equ @u %d And Gt @v 0 Equ @w %d", moon, moon)}
 }
 
-// VoidPeriod is one void of course: the instant of the row Astrolog marks
-// `(v/c …)` to the instant of the Moon's next sign change.
-type VoidPeriod struct {
-	Start, End time.Time
-	Row        TimelineRow
+// IsMoonRow is moonEventFilter's rule over a parsed row: the first object is the
+// Moon, or the row is an aspect whose second object is the Moon. Another body's
+// sign change is never a Moon row, whatever its sign's number.
+func IsMoonRow(row TimelineRow, moon int) bool {
+	if moon <= 0 {
+		return false
+	}
+	if row.Object.Number == moon {
+		return true
+	}
+	return row.Kind == TimelineKindAspect && row.AspectID.Index > 0 && row.OtherObject.Number == moon
 }
 
-// MoonPhase is one Sun-Moon row Astrolog labels `(New Moon)`, `(Half Moon)` or
-// `(Full Moon)`.
-type MoonPhase struct {
-	Instant time.Time
-	Label   string
-	Row     TimelineRow
+// IsPhaseRow says Astrolog labels the aspect row a Sun-Moon phase: `(New
+// Moon)`, `(Half Moon)` or `(Full Moon)`.
+func IsPhaseRow(row TimelineRow) bool {
+	return row.Kind == TimelineKindAspect && row.Phase != PhaseNone
 }
 
-// VoidResult is what one void search yields: the voids, the phases, every
-// parsed row (the sky rows' marks come from these) and the command that ran.
+// LeavesTimeline says the sky row is the Moon's and not a phase: the Timeline
+// does not list it; the Moon list does.
+func LeavesTimeline(row TimelineRow, moon int) bool {
+	return IsMoonRow(row, moon) && !IsPhaseRow(row)
+}
+
+// VoidResult is what one void search yields: the month's Moon rows in
+// Astrolog's order, and the command that ran.
 type VoidResult struct {
-	Voids   []VoidPeriod
-	Phases  []MoonPhase
 	Rows    []TimelineRow
 	Command string
 }
 
-var phaseLabel = regexp.MustCompile(`\((New Moon|Half Moon|Full Moon)\)`)
+// errMoonFilter is output the Moon's event filter did not shape: a row
+// without the Moon, or a month with no Moon event at all (the Moon changes
+// sign and meets the planets every month, so an empty month is the filter
+// keeping nothing).
+var errMoonFilter = errors.New("astrolog: void search: the Moon filter did not apply")
 
-// ReadVoids reads the output of one void search printed in offset seconds east
-// of UTC whose first year is firstYear. A row without the Moon refuses the whole
-// output. A void with no later Moon sign change in the output is dropped, not an
-// error.
-//
-// Astrolog can end a long search with skyOverflowLine, a false alarm printed
-// after the last row (Astrolog_8.0 NEXT.md BUG 8). It is read only there: as the
-// last non-empty line, after a row on 31 December of the window's second year.
-// Anywhere else the line refuses the output.
-func ReadVoids(out string, offset, firstYear int, reg aspect.Registry, aspects aspect.AspectRegistry) (VoidResult, error) {
+// ReadVoidSearch reads the output of one void search printed in offset seconds
+// east of UTC. A row without the Moon, or no row at all, refuses the whole
+// output (errMoonFilter). The month
+// search's false alarm (skyOverflowLine) is read as the sky's searches read it
+// (parseSearchOutput).
+func ReadVoidSearch(out string, clock Clock, offset int, reg aspect.Registry, aspects aspect.AspectRegistry) ([]TimelineRow, error) {
 	moon, ok := reg.ByName("Moon")
 	if !ok {
-		return VoidResult{}, ErrVoidRegistry
+		return nil, ErrVoidRegistry
 	}
-	lines := strings.Split(strings.TrimRight(out, " \t\r\n"), "\n")
-	falseAlarm := lines[len(lines)-1] == skyOverflowLine
-	if falseAlarm {
-		out = strings.Join(lines[:len(lines)-1], "\n")
-	}
-	rows, err := ParseTimeline(out, time.FixedZone("", offset), reg, aspects)
+	rows, err := parseSearchOutput(TimelineSky, out, clock, time.FixedZone("", offset), reg, aspects)
 	if err != nil {
-		return VoidResult{}, err
+		return nil, err
 	}
-	if falseAlarm {
-		endsTheWindow := false
-		if n := len(rows); n > 0 {
-			y, m, d := AstrologCalendar{}.DateOf(rows[n-1].Instant, offset)
-			endsTheWindow = y == firstYear+1 && m == time.December && d == 31
-		}
-		if !endsTheWindow {
-			return VoidResult{}, &TimelineLineError{Line: skyOverflowLine, Reason: "not the last day's false alarm"}
-		}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("%w: the month has no Moon event", errMoonFilter)
 	}
 	for _, row := range rows {
 		if row.Object.Number != moon.Number && row.OtherObject.Number != moon.Number {
-			return VoidResult{}, fmt.Errorf("astrolog: void search: the Moon filter did not apply: %q", row.Line)
+			return nil, fmt.Errorf("%w: %q", errMoonFilter, row.Line)
 		}
 	}
-	res := VoidResult{Rows: rows}
-	for i, row := range rows {
-		if voidMark.MatchString(row.Line) {
-			for _, later := range rows[i+1:] {
-				if later.Kind == TimelineKindIngress && later.Object.Number == moon.Number {
-					res.Voids = append(res.Voids, VoidPeriod{Start: row.Instant, End: later.Instant, Row: row})
-					break
-				}
-			}
-		}
-		if row.Kind == TimelineKindAspect {
-			if m := phaseLabel.FindStringSubmatch(row.Line); m != nil {
-				res.Phases = append(res.Phases, MoonPhase{Instant: row.Instant, Label: m[1], Row: row})
-			}
-		}
-	}
-	return res, nil
-}
-
-// VoidAt reports whether t falls in a void, start inclusive, end exclusive.
-func (r VoidResult) VoidAt(t time.Time) bool {
-	for _, v := range r.Voids {
-		if !t.Before(v.Start) && t.Before(v.End) {
-			return true
-		}
-	}
-	return false
+	return rows, nil
 }
 
 // VoidSource answers a void search: the result, whether a process was spawned
@@ -220,53 +185,15 @@ func RunVoidSearch(ctx context.Context, req VoidRequest, search TimelineSearcher
 	if err != nil {
 		return VoidResult{Command: command}, err
 	}
-	res, err := ReadVoids(out, req.Offset, VoidFirstYear(req.Moment, req.Offset), req.Registry, req.AspectRegistry)
+	rows, err := ReadVoidSearch(out, req.Clock, req.Offset, req.Registry, req.AspectRegistry)
+	if errors.Is(err, errMoonFilter) {
+		err = refuseSuspect(ctx, needOnAsIs, err)
+	}
 	if err != nil {
 		return VoidResult{Command: command}, err
 	}
-	res.Command = command
-	stamp := func(r *TimelineRow) { r.Source, r.Command = TimelineSky, command }
-	for i := range res.Rows {
-		stamp(&res.Rows[i])
+	for i := range rows {
+		rows[i].Source, rows[i].Command = TimelineSky, command
 	}
-	for i := range res.Voids {
-		stamp(&res.Voids[i].Row)
-	}
-	for i := range res.Phases {
-		stamp(&res.Phases[i].Row)
-	}
-	return res, nil
-}
-
-// VoidKey names a void search for the memory that holds its answer: the first
-// year, the offset, the zodiac, the clock pins and the registry's identity.
-type VoidKey struct {
-	FirstYear, Offset int
-	Houses            recipe.HouseSystem
-	Zodiac            recipe.Zodiac
-	Clock             Clock
-	Registry          string
-}
-
-// VoidKeyFor is the key of a request.
-func VoidKeyFor(req VoidRequest) VoidKey {
-	entries := slices.Clone(req.Registry)
-	slices.SortFunc(entries, func(a, b aspect.RegistryObject) int {
-		if a.Number != b.Number {
-			return a.Number - b.Number
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
-	ids := make([]string, len(entries))
-	for i, o := range entries {
-		ids[i] = fmt.Sprintf("%d:%s", o.Number, o.Name)
-	}
-	return VoidKey{
-		FirstYear: VoidFirstYear(req.Moment, req.Offset),
-		Offset:    req.Offset,
-		Houses:    req.Houses,
-		Zodiac:    req.Zodiac,
-		Clock:     CurrentClock(),
-		Registry:  strings.Join(ids, "\n"),
-	}
+	return VoidResult{Rows: rows, Command: command}, nil
 }

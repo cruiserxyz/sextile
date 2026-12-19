@@ -97,7 +97,8 @@ func TestOldSlotsAreUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = "[{ east  false} {under the beams yes within 17° false} { no within 12° false} { 14°52'  false} { 2026-10-24 0°45' Sco  false} { 2025-03-23 2°50' Ari  false}]"
+	want = fmt.Sprint([]Line{{Value: "east"}, {Label: "under the beams", Value: "yes", Aside: "within 17°"}, {Value: "no", Aside: "within 12°"},
+		{Value: "14°52'"}, {Value: "2026-10-24 0°45' Sco"}, {Value: "2025-03-23 2°50' Ari"}})
 	if got := fmt.Sprint(r.Lines); got != want {
 		t.Errorf("fixture:\ngot  %s\nwant %s", got, want)
 	}

@@ -1,7 +1,9 @@
 package astrolog
 
 import (
+	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 
@@ -57,7 +59,7 @@ func namedAyanamsa(tok string) (recipe.Zodiac, bool) {
 			return a.z, true
 		}
 	}
-	return 0, false
+	return recipe.Zodiac{}, false
 }
 
 // isOffset says whether Astrolog's `-s` takes tok as its offset.
@@ -66,7 +68,9 @@ func isOffset(tok string) bool {
 		return false
 	}
 	if reOffset.MatchString(tok) {
-		return true
+		// To Astrolog 10000 is no offset but another kind of chart (the body on
+		// the Ascendant), so the guard reads it as no offset and refuses the line.
+		return offsetValue(tok) != 10000
 	}
 	_, named := namedAyanamsa(tok)
 	return named
@@ -88,6 +92,16 @@ type ChartRefused struct {
 	// Long says the refused switch is a title or place longer than Astrolog
 	// reads back: past MaxLabelBytes it crashes reading the file.
 	Long bool
+	// Line and Text are the refused line: its number in the file, from 1, and
+	// the line itself. Line is 0 when the file holds no line at all, or when no
+	// one line could be named.
+	Line int
+	Text string
+	// Reads is what Astrolog makes of the line where Sextile would leave it
+	// out: "a sidereal zodiac", "Koch houses". Unreadable says it makes nothing
+	// of it: it stops with an error, or does not finish.
+	Reads      string
+	Unreadable bool
 }
 
 // centreWords is what each centre or derived-chart switch asks for, from
@@ -139,63 +153,96 @@ var guardChart = GuardChartFile
 // chart, a moment shift, a switch that acts outside the chart, a bare word, a
 // second header, or a line the walker cannot read to its end.
 func GuardChartFile(text string) (string, []FileNote, error) {
-	lines := chartFileLines(text)
-	if len(lines) == 0 || !strings.HasPrefix(lines[0], "@AI") {
-		return "", nil, &ChartRefused{Switch: firstWord(lines)}
+	lines := numberedLines(text)
+	if len(lines) == 0 {
+		return "", nil, &ChartRefused{}
 	}
-	// Astrolog reads the header line on: only a comment may follow the tag.
-	if head := astrologTokens(lines[0]); len(head) > 1 && head[1] != "" && head[1][0] != ';' {
-		return "", nil, &ChartRefused{Switch: head[1]}
-	}
-	kept := []string{lines[0]}
+	var kept []string
 	var notes []FileNote
-	for _, line := range lines[1:] {
-		toks := astrologTokens(line)
-		if len(toks) == 0 {
-			continue
+	for i, l := range lines {
+		var line string
+		var said []FileNote
+		var err error
+		if i == 0 {
+			line, err = guardHeader(l.text)
+		} else {
+			line, said, err = guardLine(l.text)
 		}
-		if len(toks) > maxLineWords {
-			// Astrolog reads no further on the line, and the rest would cast
-			// one moment here and another wherever the line is read whole.
-			return "", nil, &ChartRefused{Switch: toks[maxLineWords]}
+		if refused := (*ChartRefused)(nil); errors.As(err, &refused) {
+			refused.Line, refused.Text = l.number, l.text
 		}
-		// The Node and Lilith switches never reach Astrolog (FileNodeForm
-		// reads what they ask for); the rest of the line is judged as before.
-		cut, taken, unsure := takeNodeSwitches(line)
-		if unsure != "" {
-			return "", nil, &ChartRefused{Switch: unsure}
-		}
-		if taken > 0 {
-			line, toks = cut, astrologTokens(cut)
-			if len(toks) == 0 {
-				continue
-			}
-		}
-		first := toks[0]
-		if first == "" {
-			return "", nil, &ChartRefused{Switch: `""`} // an empty word read as a switch
-		}
-		if first[0] == ';' || first == "-"+string(rune(';')) {
-			continue // a comment line: Astrolog reads nothing on it
-		}
-		if strings.HasPrefix(first, "@") {
-			return "", nil, &ChartRefused{Switch: first}
-		}
-		ok, bad, err := allowedLine(toks)
 		if err != nil {
 			return "", nil, err
 		}
-		if ok {
+		if line != "" {
 			kept = append(kept, line)
-			continue
 		}
-		lineNotes, err := leftOutLine(toks, bad)
-		if err != nil {
-			return "", nil, err
-		}
-		notes = append(notes, lineNotes...)
+		notes = append(notes, said...)
 	}
 	return strings.Join(kept, "\n") + "\n", notes, nil
+}
+
+// guardHeader is a file's first line, which is a chart file's tag. Astrolog
+// reads the line on, so only a comment may follow the tag.
+func guardHeader(line string) (string, error) {
+	if !strings.HasPrefix(line, "@AI") {
+		return "", &ChartRefused{Switch: firstWord([]string{line})}
+	}
+	for _, t := range astrologTokens(line)[1:] {
+		if t == "" {
+			continue // nothing to Astrolog, which reads on
+		}
+		if !endsLine(t) {
+			return "", &ChartRefused{Switch: t}
+		}
+		break
+	}
+	return line, nil
+}
+
+// guardLine is what of a later line Astrolog may read, "" for nothing, and the
+// notes on what is left out.
+func guardLine(line string) (string, []FileNote, error) {
+	toks := astrologTokens(line)
+	if len(toks) == 0 {
+		return "", nil, nil
+	}
+	if len(toks) > maxLineWords {
+		// Astrolog reads no further on the line, and the rest would cast
+		// one moment here and another wherever the line is read whole.
+		return "", nil, &ChartRefused{Switch: toks[maxLineWords]}
+	}
+	// The Node and Lilith switches never reach Astrolog (FileNodeForm
+	// reads what they ask for); the rest of the line is judged as before.
+	cut, taken, unsure := takeNodeSwitches(line)
+	if unsure != "" {
+		return "", nil, &ChartRefused{Switch: unsure}
+	}
+	if taken > 0 {
+		line, toks = cut, astrologTokens(cut)
+		if len(toks) == 0 {
+			return "", nil, nil
+		}
+	}
+	first := toks[0]
+	if first == "" {
+		return "", nil, &ChartRefused{Switch: `""`} // an empty word read as a switch
+	}
+	if endsLine(first) {
+		return "", nil, nil // a comment line: Astrolog reads nothing on it
+	}
+	if strings.HasPrefix(first, "@") {
+		return "", nil, &ChartRefused{Switch: first}
+	}
+	ok, bad, err := allowedLine(toks)
+	if err != nil {
+		return "", nil, err
+	}
+	if ok {
+		return line, nil, nil
+	}
+	notes, err := leftOutLine(toks, bad)
+	return "", notes, err
 }
 
 // leftOutLine decides a line that is not made only of allowed switches, by
@@ -212,7 +259,7 @@ func leftOutLine(toks []string, bad string) ([]FileNote, error) {
 	}
 	var notes []FileNote
 	for i, t := range toks {
-		if t == "" || t[0] == ';' {
+		if t == "" || endsLine(t) {
 			break
 		}
 		// A line's first word is a switch even when it reads as a number:
@@ -263,7 +310,7 @@ func allowedLine(toks []string) (ok bool, bad string, err error) {
 		if t == "" {
 			return false, `""`, nil
 		}
-		if t[0] == ';' {
+		if endsLine(t) {
 			return true, "", nil // the rest of the line is a comment
 		}
 		prefix, w := t[0], t[1:]
@@ -344,14 +391,16 @@ func argumentOK(arg string) bool {
 // startsSwitchOrComment says whether tok begins a switch or a comment, so it
 // is not an argument of the switch before it.
 func startsSwitchOrComment(tok string) bool {
-	if tok == "" {
-		return false
+	return endsLine(tok) || tok != "" && strings.IndexByte("-/=_", tok[0]) >= 0
+}
+
+// endsLine says whether tok, in a switch's place, begins the line's comment:
+// `;`, or Astrolog's `-;` switch in any of its prefixes (astrolog.cpp).
+func endsLine(tok string) bool {
+	if tok != "" && strings.IndexByte("-/=_:", tok[0]) >= 0 {
+		tok = tok[1:]
 	}
-	switch tok[0] {
-	case '-', '/', '=', '_', ';':
-		return true
-	}
-	return false
+	return strings.HasPrefix(tok, ";")
 }
 
 func firstWord(lines []string) string {
@@ -365,35 +414,98 @@ func firstWord(lines []string) string {
 }
 
 // InlineRecord is a guarded copy (GuardChartFile) as the argv items Astrolog
-// would take from it: every switch line after the header, split as Astrolog
-// splits a file's line (a quoted label is one item), comments left out.
+// would take from it: every switch after the header with its arguments
+// (recordSwitches).
 func InlineRecord(guarded string) []string {
 	var argv []string
-	for _, line := range chartFileLines(guarded)[1:] {
-		for _, tok := range astrologTokens(line) {
-			if tok != "" && tok[0] == ';' {
-				break
-			}
-			argv = append(argv, tok)
+	for _, sw := range recordSwitches(guarded) {
+		argv = append(argv, sw...)
+	}
+	return argv
+}
+
+// RecordSettings is InlineRecord without the titles (-zi): what a change of a
+// chart's title and place name must leave as it was.
+func RecordSettings(guarded string) []string {
+	var argv []string
+	for _, sw := range recordSwitches(guarded) {
+		if sw[0] != "-zi" && sw[0] != "/zi" {
+			argv = append(argv, sw...)
 		}
 	}
 	return argv
 }
 
+// TitleSpan is the part of a file's line that its first switch, a -zi with its
+// title and its place, takes up, quotes included; false when the line does not
+// begin with one. The line ends where Astrolog's reader ends it: at the first
+// control character but the tab.
+func TitleSpan(line string) (start, end int, ok bool) {
+	if i := strings.IndexFunc(line, func(r rune) bool { return r < ' ' && r != '\t' }); i >= 0 {
+		line = line[:i]
+	}
+	sp := astrologSpans(line)
+	if len(sp) < 3 || sp[0].text != "-zi" {
+		return 0, 0, false
+	}
+	return sp[0].start, sp[2].end, true
+}
+
+// recordSwitches is a guarded copy's switches after the header, each with its
+// arguments, read as the guard reads a line (allowedLine) and Astrolog a file's
+// line: split as Astrolog splits it (a quoted label is one item), a switch
+// taking its arguments, so an argument is never a switch or a comment (a
+// label "-s" or ";Berlin"), up to the line's comment (endsLine).
+func recordSwitches(guarded string) [][]string {
+	var out [][]string
+	for _, line := range chartFileLines(guarded)[1:] {
+		toks := astrologTokens(line)
+		for i := 0; i < len(toks); i++ {
+			t := toks[i]
+			if t == "" || endsLine(t) {
+				break
+			}
+			n := 0
+			if len(t) >= 2 {
+				switch w := t[1:]; w {
+				case "s":
+					if i+1 < len(toks) && isOffset(toks[i+1]) {
+						n = 1
+					}
+				case "c3":
+					if i+1 < len(toks) && toks[i+1] != "" && toks[i+1][0] >= '0' && toks[i+1][0] <= '9' {
+						n = 1
+					}
+				default:
+					n = allowedArgs[w]
+				}
+			}
+			n = min(n, len(toks)-1-i)
+			out = append(out, toks[i:i+1+n])
+			i += n
+		}
+	}
+	return out
+}
+
 // FileZodiac is the zodiac a guarded record sets, walked as Astrolog reads it
 // (astrolog.cpp:2475): `-s` toggles the sidereal zodiac, `=s` sets it, `_s`
 // clears it, and an offset after any of them sets the ayanamsa offset from
-// Fagan-Bradley. set is false when the record holds no zodiac switch. Sextile
-// sends `_s 0` before the record, so the walk starts tropical at offset 0.
-func FileZodiac(guarded string) (set, sidereal bool, offset float64) {
-	toks := InlineRecord(guarded)
-	for i := 0; i < len(toks); i++ {
-		t := toks[i]
-		if len(t) != 2 || t[1] != 's' {
+// Fagan-Bradley. set is false when the record holds no zodiac switch. The
+// compiler sends `_s 0` before a record that sets one (fileChartSource), so
+// the walk starts tropical at offset 0, as the cast does, and a bare `-s`
+// reads as what Astrolog casts. Each line is walked as the guard reads it
+// (allowedLine): a switch takes its arguments, so a label "-s" or ";Berlin"
+// is an argument, and a quoted "=s" is a switch.
+func FileZodiac(guarded string) (set bool, z recipe.Zodiac) {
+	var sidereal bool
+	var offset float64
+	for _, sw := range recordSwitches(guarded) {
+		if t := sw[0]; len(t) != 2 || t[1] != 's' {
 			continue
 		}
 		set = true
-		switch t[0] {
+		switch sw[0][0] {
 		case '-', '/':
 			sidereal = !sidereal
 		case '=':
@@ -401,12 +513,14 @@ func FileZodiac(guarded string) (set, sidereal bool, offset float64) {
 		case '_':
 			sidereal = false
 		}
-		if i+1 < len(toks) && isOffset(toks[i+1]) {
-			offset = offsetValue(toks[i+1])
-			i++
+		if len(sw) == 2 {
+			offset = offsetValue(sw[1])
 		}
 	}
-	return set, sidereal, offset
+	if !set || !sidereal {
+		return set, recipe.Tropical
+	}
+	return true, recipe.SiderealAt(offset)
 }
 
 // offsetValue is the degrees of an offset Astrolog's `-s` takes: a number, with
@@ -416,21 +530,32 @@ func offsetValue(tok string) float64 {
 		off, _ := AyanamsaOffset(z)
 		return off
 	}
-	neg := strings.HasPrefix(tok, "-")
-	parts := strings.Split(strings.TrimLeft(tok, "+-"), ":")
-	if len(parts) == 2 {
-		if m, sec, ok := compactMMSS(parts[1]); ok {
-			parts = []string{parts[0], fmt.Sprint(m), fmt.Sprint(sec)}
-		}
-	}
+	// As io.cpp NParseSz adds it up, in its order, so the value is
+	// Astrolog's to the last bit: the degrees with their sign (so "-0:30" is
+	// +0.5), then the minutes, or the compact MMSS in one step, then the
+	// seconds after a second ':' or a '\''.
+	head, rest, colon := strings.Cut(tok, ":")
 	var v float64
-	for i, p := range parts {
-		var x float64
-		fmt.Sscan(p, &x)
-		for j := 0; j < i; j++ {
-			x /= 60
+	fmt.Sscan(head, &v)
+	neg := v < 0
+	v = math.Abs(v)
+	if colon {
+		if m, sec, ok := compactMMSS(rest); ok {
+			v += m/60.0 + sec/3600.0
+		} else {
+			var m float64
+			end := strings.IndexAny(rest, ":'")
+			if end < 0 {
+				end = len(rest)
+			}
+			fmt.Sscan(rest[:end], &m)
+			v += m / 60.0
+			if end < len(rest) {
+				var sec float64
+				fmt.Sscan(rest[end+1:], &sec)
+				v += sec / (60.0 * 60.0)
+			}
 		}
-		v += x
 	}
 	if neg {
 		v = -v

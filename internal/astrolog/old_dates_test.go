@@ -347,7 +347,7 @@ func TestNoGoCalendarFieldsReachAstrolog(t *testing.T) {
 			if when.Before(time.Date(-4700, 1, 1, 0, 0, 0, 0, time.UTC)) {
 				t.Skip("the month itself is before Julian Day 0 for the request below")
 			}
-			req := TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Natal: &TimelineNatal{When: when, Lon: 4.9, Lat: 52.37}}
+			req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Natal: &TimelineNatal{When: when, Lon: 4.9, Lat: 52.37}}
 			for _, src := range []TimelineSource{TimelineTransit, TimelineReturn} {
 				call, err := TimelineCall(src, TimelineSegment{Offset: 0}, req)
 				if err != nil {
@@ -520,7 +520,7 @@ func TestPreReformChartIsCastForItsMoment(t *testing.T) {
 				}
 			}
 			// The timeline's natal line: -qj, in UT, its header the UT label.
-			call, err := TimelineCall(TimelineTransit, TimelineSegment{Offset: 0}, TimelineRequest{
+			call, err := TimelineCall(TimelineTransit, TimelineSegment{Offset: 0}, TimelineRequest{Clock: testClock,
 				Year: 2026, Month: time.October, Zone: time.UTC, Natal: &TimelineNatal{When: m.when, Lon: 4.9, Lat: 52.37}})
 			if err != nil {
 				t.Fatal(err)
@@ -603,22 +603,9 @@ func TestReformDateIsPinned(t *testing.T) {
 						}
 					}
 				}
-				bundle, err := CompileBundle(spec, recipe.Positions{}, recipe.WheelImage{Render: recipe.DefaultWheelRender()})
-				if name == "single" {
-					if err != nil {
-						t.Fatal(err)
-					}
-					for _, plan := range bundle.Plans {
-						for _, inv := range plan.Invocations {
-							if !hasRun(inv.Argv, reformPin) {
-								t.Errorf("bundle lacks the reform pin: %q", inv.Argv)
-							}
-						}
-					}
-				}
 			}
 			for _, src := range []TimelineSource{TimelineTransit, TimelineSky, TimelineReturn} {
-				call, err := TimelineCall(src, TimelineSegment{Offset: 3600}, TimelineRequest{
+				call, err := TimelineCall(src, TimelineSegment{Offset: 3600}, TimelineRequest{Clock: testClock,
 					Year: 2026, Month: time.October, Zone: time.UTC,
 					Natal: &TimelineNatal{When: time.Date(1990, 5, 1, 12, 0, 0, 0, time.UTC), Lon: 4.9, Lat: 52.37}})
 				if err != nil {
@@ -649,6 +636,10 @@ func TestReformDateIsPinned(t *testing.T) {
 		if resolved != 1 || len(all) < 5 {
 			t.Fatalf("recorded %d calls (%d before the metadata reads), want the chart-file read then at least four reads", len(all), resolved)
 		}
+		all[0] = headExpanded(t, all[0])
+		if i := slices.Index(all[0], "-i"); i < 0 || strings.HasPrefix(filepath.Base(all[0][i+1]), HeadFilePrefix) {
+			t.Fatalf("the chart-file read reads no chart file after its head: %q", all[0])
+		}
 		if read := all[0]; !hasRun(read, reformPin) || slices.Index(read, "-qag") > slices.Index(read, "-i") {
 			t.Errorf("the chart-file read must carry the pin before -i: %q", read)
 		}
@@ -669,7 +660,7 @@ func TestReformDateIsPinned(t *testing.T) {
 		t.Run("live/"+clockName(c), func(t *testing.T) {
 			withClock(t, c)
 			pin := strings.Join(reformPin, " ")
-			rows, commands, err := ComputeTimeline(context.Background(), TimelineRequest{Year: 1582, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}, []TimelineSource{TimelineSky}, nil)
+			rows, commands, err := computeTimeline(context.Background(), TimelineRequest{Clock: testClock, Year: 1582, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}, []TimelineSource{TimelineSky}, nil)
 			if err != nil || len(rows) == 0 {
 				t.Fatalf("%d rows, err %v: the pin did not parse under %s", len(rows), err, clockName(c))
 			}
@@ -677,7 +668,7 @@ func TestReformDateIsPinned(t *testing.T) {
 				t.Errorf("the timeline search did not run with the pin: %q", commands)
 			}
 			local := recipe.LocalMomentAtPlace{JD: 2299000.5, Lon: 4.9, Lat: 52.37, TZ: "Europe/Amsterdam"}
-			_, command, err := ComputeRawReport(context.Background(), fixtureSpec(t, local, recipe.Placidus, recipe.Tropical), recipe.ChartRawReport())
+			_, command, err := computeRawText(context.Background(), fixtureSpec(t, local, recipe.Placidus, recipe.Tropical), recipe.ChartRawReport())
 			if err != nil || !strings.Contains(command, pin) {
 				t.Errorf("the raw report did not run with the pin (err %v): %q", err, command)
 			}
@@ -690,8 +681,8 @@ func TestReformDateIsPinned(t *testing.T) {
 		withClock(t, Clock{})
 		rowsOf := func(t *testing.T) (instants []time.Time, jd float64) {
 			t.Helper()
-			req := TimelineRequest{Year: 1582, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
-			rows, _, err := ComputeTimeline(context.Background(), req, []TimelineSource{TimelineSky}, nil)
+			req := TimelineRequest{Clock: testClock, Year: 1582, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
+			rows, _, err := computeTimeline(context.Background(), req, []TimelineSource{TimelineSky}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -752,6 +743,8 @@ func TestPreReformTimelineMatchesAstrolog(t *testing.T) {
 		t.Fatal(err)
 	}
 	natalWhen := time.Date(1979, 5, 15, 9, 30, 0, 0, time.UTC)
+	// once for every month below, which run side by side and only read it
+	withClock(t, Clock{})
 	months := []struct {
 		year  int
 		month time.Month
@@ -761,14 +754,14 @@ func TestPreReformTimelineMatchesAstrolog(t *testing.T) {
 			for _, withNatal := range []bool{false, true} {
 				name := fmt.Sprintf("%s/%d-%02d/natal=%v", zone, my.year, int(my.month), withNatal)
 				t.Run(name, func(t *testing.T) {
-					withClock(t, Clock{})
-					req := TimelineRequest{Year: my.year, Month: my.month, Zone: zone, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
+					t.Parallel()
+					req := TimelineRequest{Clock: testClock, Year: my.year, Month: my.month, Zone: zone, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
 					srcs := []TimelineSource{TimelineSky}
 					if withNatal {
 						req.Natal = &TimelineNatal{When: natalWhen, Lon: 4.9, Lat: 52.37}
 						srcs = []TimelineSource{TimelineTransit, TimelineSky, TimelineReturn}
 					}
-					rows, _, err := ComputeTimeline(context.Background(), req, srcs, nil)
+					rows, _, err := computeTimeline(context.Background(), req, srcs, nil)
 					if err != nil {
 						t.Fatalf("no row may be refused: %v", err)
 					}
@@ -806,13 +799,29 @@ func TestPreReformTimelineMatchesAstrolog(t *testing.T) {
 						natal := []string{"-qj", momentJD(SlotJD(natalWhen)), "-zl", formatLon(4.9), formatLat(52.37)}
 						var raws []string
 						raws = append(raws, astrologOut(t, "-z", zoneArg, "-qm", mo, yr, "-dm", "=Yt", "_Yd"))
-						if withNatal {
-							raws = append(raws,
-								astrologOut(t, append(append([]string{"-z", zoneArg}, natal...), "-t", mo, yr, "=Yt", "_Yd")...),
-								astrologOut(t, append(append([]string{"-z", zoneArg}, natal...), "-tr", mo, yr, "=Yt", "_Yd")...))
+						natalRaw := func(search ...string) {
+							words := append([]string{"-z", zoneArg}, natal...)
+							raws = append(raws, astrologOut(t, append(append(words, search...), "=Yt", "_Yd")...))
 						}
-						for _, raw := range raws {
-							got, err := ParseTimeline(raw, time.FixedZone("", seg.Offset), testRegistry(t), testAspects(t))
+						switch {
+						case withNatal && my.year == 1582:
+							// Astrolog's month search reads the ten days the reform
+							// dropped as the 15th to the 24th, and lists those twice:
+							// its day search is asked for each day there was.
+							for d := 1; d <= 31; d++ {
+								if d > 4 && d < 15 {
+									continue
+								}
+								natalRaw("-td", mo, strconv.Itoa(d), yr)
+								natalRaw("-trd", mo, strconv.Itoa(d), yr)
+							}
+						case withNatal:
+							natalRaw("-t", mo, yr)
+							natalRaw("-tr", mo, yr)
+						}
+						moonObj, _ := testRegistry(t).ByName("Moon")
+						for i, raw := range raws {
+							got, err := parseTimeline(raw, time.FixedZone("", seg.Offset), testRegistry(t), testAspects(t))
 							if err != nil {
 								t.Fatalf("raw rows are not readable through Parse: %v", err)
 							}
@@ -820,6 +829,10 @@ func TestPreReformTimelineMatchesAstrolog(t *testing.T) {
 								t.Errorf("Parse read %d of %d raw event lines", len(got), rawEventLines(raw))
 							}
 							for _, r := range got {
+								// The sky (the first search) leaves the Moon's rows but the phases.
+								if i == 0 && LeavesTimeline(r, moonObj.Number) {
+									continue
+								}
 								if !r.Instant.Before(indStart) && r.Instant.Before(indEnd) {
 									want = append(want, r.Instant)
 								}
@@ -859,8 +872,8 @@ func TestPreReformTimelineMatchesAstrolog(t *testing.T) {
 		for _, year := range []int{5, 500, 1500, -5, -100} {
 			t.Run(fmt.Sprintf("years/%s/%d", clockName(c), year), func(t *testing.T) {
 				withClock(t, c)
-				req := TimelineRequest{Year: year, Month: time.March, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
-				rows, _, err := ComputeTimeline(context.Background(), req, []TimelineSource{TimelineSky}, nil)
+				req := TimelineRequest{Clock: testClock, Year: year, Month: time.March, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
+				rows, _, err := computeTimeline(context.Background(), req, []TimelineSource{TimelineSky}, nil)
 				if err != nil {
 					t.Fatalf("year %d under %s: %v", year, clockName(c), err)
 				}
@@ -939,7 +952,7 @@ func TestOldTimelineRowRefusesAnImpossibleDate(t *testing.T) {
 		transit(" 2/29/2024"),
 	}
 	for _, line := range valid {
-		rows, err := ParseTimeline(line, time.UTC, testRegistry(t), testAspects(t))
+		rows, err := parseTimeline(line, time.UTC, testRegistry(t), testAspects(t))
 		if err != nil || len(rows) != 1 {
 			t.Errorf("%q: %d rows, err %v, want one row", line, len(rows), err)
 		}
@@ -955,7 +968,7 @@ func TestOldTimelineRowRefusesAnImpossibleDate(t *testing.T) {
 		"minute 60":                              " 3/ 1/1500  1:60 trans    Moon (Pis) Con natal (Ari) Venus",
 	}
 	for name, line := range invalid {
-		rows, err := ParseTimeline(line, time.UTC, testRegistry(t), testAspects(t))
+		rows, err := parseTimeline(line, time.UTC, testRegistry(t), testAspects(t))
 		var lineErr *TimelineLineError
 		if !errors.As(err, &lineErr) || lineErr.Line != line || rows != nil {
 			t.Errorf("%s: %q gave %d rows and err %v, want a TimelineLineError naming the row and no row", name, line, len(rows), err)
@@ -990,15 +1003,15 @@ func TestEveryCallConstructorRefusesAMomentBeforeJulianDayZero(t *testing.T) {
 		}},
 		{"momentArg", func() error { _, err := momentArg(jd); return err }},
 		{"TimelineCall natal", func() error {
-			_, err := TimelineCall(TimelineTransit, TimelineSegment{}, TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Natal: &TimelineNatal{When: before, Lon: 4.9, Lat: 52.37}})
+			_, err := TimelineCall(TimelineTransit, TimelineSegment{}, TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Natal: &TimelineNatal{When: before, Lon: 4.9, Lat: 52.37}})
 			return err
 		}},
 		{"TimelineCall month", func() error {
-			_, err := TimelineCall(TimelineSky, TimelineSegment{}, TimelineRequest{Year: -4714, Month: time.June, Zone: time.UTC})
+			_, err := TimelineCall(TimelineSky, TimelineSegment{}, TimelineRequest{Clock: testClock, Year: -4714, Month: time.June, Zone: time.UTC})
 			return err
 		}},
 		{"ComputeTimeline month", func() error {
-			_, _, err := ComputeTimeline(context.Background(), TimelineRequest{Year: -4714, Month: time.June, Zone: time.UTC}, []TimelineSource{TimelineSky}, func(context.Context, BodyCall) (string, string, error) {
+			_, _, err := computeTimeline(context.Background(), TimelineRequest{Clock: testClock, Year: -4714, Month: time.June, Zone: time.UTC}, []TimelineSource{TimelineSky}, func(context.Context, BodyCall) (string, string, error) {
 				t.Error("a search ran for a month before Julian Day 0")
 				return "", "", nil
 			})

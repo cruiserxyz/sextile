@@ -142,46 +142,6 @@ func checkPrivateDir(base string, parts ...string) (exists bool, err error) {
 	return true, nil
 }
 
-// ensureSessionDir makes SessionDir() as a private folder (0700), refusing a
-// link anywhere below the XDG state base.
-func ensureSessionDir() (string, error) {
-	return privateDir(stateHome(), true, "sextile", sessionDirName)
-}
-
-// publishExclusive gives data the name dir/name only if nothing has that name
-// yet. The bytes go to a temp file in dir first, are synced, and are then
-// LINKED to the name, which fails when the name exists: an intervening file is
-// never replaced, as a rename would replace it. published is false, with no
-// error, when the name was already taken. The file is mode 0600.
-func publishExclusive(dir, name string, data []byte) (published bool, err error) {
-	tmp, err := os.CreateTemp(dir, "."+name+".*"+chartTempSuffix)
-	if err != nil {
-		return false, err
-	}
-	defer os.Remove(tmp.Name())
-	_, werr := tmp.Write(data)
-	if werr == nil {
-		werr = tmp.Chmod(0o600)
-	}
-	if werr == nil {
-		werr = tmp.Sync()
-	}
-	if cerr := tmp.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr != nil {
-		return false, werr
-	}
-	if err := os.Link(tmp.Name(), filepath.Join(dir, name)); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return false, nil
-		}
-		return false, err
-	}
-	syncDir(dir)
-	return true, nil
-}
-
 // readRegular reads path only if it is a regular file, never through a link.
 func readRegular(path string) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)

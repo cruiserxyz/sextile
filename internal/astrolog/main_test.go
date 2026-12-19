@@ -14,6 +14,10 @@ import (
 // host prints its whole default set. A test that wants another answer installs
 // its own and restores this one.
 func TestMain(m *testing.M) {
+	// Every read here asks Astrolog: the tests change host files and cancel
+	// reads, and count calls. The run's memo has tests of its own
+	// (chart_reads_test.go), which turn it on.
+	chartReads.off = true
 	if _, err := exec.LookPath("astrolog"); err == nil {
 		if def, err := readMainDefault(context.Background()); err == nil {
 			hostDefaultAvailability = Availability{Default: def}

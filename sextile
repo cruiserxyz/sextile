@@ -13,6 +13,17 @@
 
 unset CDPATH
 
+# plain: the arguments as one line of text with every control character shown
+# as a question mark: a path in a message is text to read, never something a
+# terminal acts on. The C1 controls (their UTF-8 forms) go the same way.
+plain() {
+  local s LC_ALL=C
+  s=$(printf '%s' "$*" | tr '[:cntrl:]' '?'; printf x)
+  s=${s%x}
+  s=${s//$'\xc2'[$'\x80'-$'\x9f']/?}
+  printf '%s' "$s"
+}
+
 IMAGE_REPO=localhost/sextile
 LABEL=io.github.cruiserxyz.sextile.launcher
 COMMIT_LABEL=io.github.cruiserxyz.sextile.commit
@@ -22,7 +33,7 @@ DEFAULT_PORT=5307
 GET_DOCKER=https://docs.docker.com/get-docker/
 
 die() {
-  printf '%s\n' "$*" >&2
+  printf '%s\n' "$(plain "$*")" >&2
   exit 2
 }
 
@@ -845,6 +856,29 @@ make_dir() {
   mkdir -m 0700 -- "$1"
 }
 
+# network_fs DIR: the name of the network file system DIR (or the nearest
+# existing folder above it) is on, or nothing. The types are the ones the app
+# refuses: NFS, SMB, CIFS, SMB2, 9p, AFS and Ceph. Where stat cannot say (no GNU
+# stat -f -c), it says nothing and the app's own check decides.
+network_fs() {
+  local d=$1 t
+  while [ ! -d "$d" ]; do
+    d=${d%/*}
+    [ -n "$d" ] || d=/
+  done
+  t=$(stat -f -c %t -- "$d" 2>/dev/null) || return 0
+  case $t in
+    6969) echo NFS ;;
+    517b) echo SMB ;;
+    ff534d42) echo CIFS ;;
+    fe534d42) echo SMB2 ;;
+    1021997) echo 9p ;;
+    5346414f) echo AFS ;;
+    c36400) echo Ceph ;;
+  esac
+  return 0
+}
+
 DIR_STATE=
 # prepare_dir P: validate P (absolute) for the prompt, create it when missing.
 # Any refusal exits 2 before anything is created. Sets ABS and DIR_STATE.
@@ -1304,7 +1338,8 @@ prune_native() {
 }
 
 # native_run: the environment the app needs, then the app replaces this
-# process. The XDG variables are the caller's own and pass through untouched:
+# process. The XDG variables are the caller's own and pass through (a relative
+# one is unset, as the XDG rules say):
 # the app keeps its session, preferences and backups in the XDG state, config
 # and data folders (the folders the Docker run mounts), not in the charts
 # folder. The app runs on the physical charts folder the launcher pinned, the
@@ -1317,6 +1352,15 @@ native_run() {
   [ -n "$OR_CREATED" ] && export SEXTILE_ORIGINALS_CREATED=1
   [ -n "$OR_RO" ] && export SEXTILE_CHARTS_READONLY=1
   start_wheel
+  # A relative XDG base is unset, as the XDG rules say: the app would put the
+  # session wherever it was started, while Docker and doctor use the home folder.
+  local v
+  for v in XDG_DATA_HOME XDG_STATE_HOME XDG_CONFIG_HOME; do
+    case ${!v-} in
+      '' | /*) ;;
+      *) unset "$v" ;;
+    esac
+  done
   export SEXTILE_CHARTS_DIR=$CHARTS_PHYS
   export SEXTILE_CHARTS_HOST_PATH=$CHARTS_PHYS
   export SEXTILE_PREVIEW_MODE=serve
@@ -1558,7 +1602,7 @@ report_moons() {
 
 ISSUES=0
 report() { # report NAME: print the current ST/MSG as one doctor line
-  printf '%-5s %s: %s\n' "$ST" "$1" "${DMSG:-$MSG}"
+  printf '%-5s %s: %s\n' "$ST" "$1" "$(plain "${DMSG:-$MSG}")"
   DMSG=
   [ "$ST" = FAIL ] && ISSUES=$((ISSUES + 1))
 }
@@ -1661,8 +1705,16 @@ state_places() {
 # return 1.
 # Nothing is created unless every place passes.
 state_folders() {
-  local p
+  local p net
   state_places || return 1
+  # Judged on the paths as they are, before anything is made.
+  pin_charts_phys
+  nest_check || return 1
+  net=$(network_fs "$DA_PATH/sessions")
+  if [ -n "$net" ]; then
+    STATE_ERR="The session in $(resolve_path "$DA_PATH/sessions")/s_scratch cannot be used: that folder is on a network file system ($net), so Sextile keeps no session there. Your session was not changed. Put the sessions folder on a local disk, then start Sextile again."
+    return 1
+  fi
   for p in "$ST_PATH" "$CF_PATH" "$DA_PATH/backup" "$DA_PATH/sessions"; do
     make_dir "$p" || {
       STATE_ERR="cannot create $p"
@@ -1681,11 +1733,31 @@ state_folders() {
       return 1
     fi
   done
-  pin_charts_phys
   STATE_SRC=$(cd -P -- "$ST_PATH" 2>/dev/null && pwd -P) || STATE_SRC=$ST_PATH
   CONFIG_SRC=$(cd -P -- "$CF_PATH" 2>/dev/null && pwd -P) || CONFIG_SRC=$CF_PATH
   BACKUP_SRC=$(cd -P -- "$DA_PATH/backup" 2>/dev/null && pwd -P) || BACKUP_SRC=$DA_PATH/backup
   SESSIONS_SRC=$(cd -P -- "$DA_PATH/sessions" 2>/dev/null && pwd -P) || SESSIONS_SRC=$DA_PATH/sessions
+  return 0
+}
+
+# nest_check: the charts folder and the sessions folder never lie inside each
+# other (their physical paths, which the container cannot compare for itself),
+# or STATE_ERR says so and it returns 1. Needs state_places.
+nest_check() {
+  local sess
+  sess=$(resolve_path "$DA_PATH/sessions")
+  pin_charts_phys
+  [ -n "$CHARTS_PHYS" ] || return 0
+  case $sess/ in
+    "$CHARTS_PHYS"/*)
+      STATE_ERR="The session in $sess/s_scratch cannot be used: the sessions folder is inside the charts folder $CHARTS_PHYS. Your session was not changed. Choose another charts folder, or set XDG_DATA_HOME to a folder outside it, then start Sextile again."
+      return 1 ;;
+  esac
+  case $CHARTS_PHYS/ in
+    "$sess"/*)
+      STATE_ERR="The session in $sess/s_scratch cannot be used: the charts folder $CHARTS_PHYS is inside the sessions folder. Your session was not changed. Choose another charts folder, then start Sextile again."
+      return 1 ;;
+  esac
   return 0
 }
 
@@ -1824,14 +1896,15 @@ run_doctor() {
   ST=$CFL_ST
   MSG=$CFL_MSG
   report config
-  if state_places; then
+  if state_places && nest_check; then
     ST=ok
     MSG="session in $(tilde "$ST_PATH"), settings in $(tilde "$CF_PATH"), dated copies in $(tilde "$DA_PATH/backup"), named sessions in $(tilde "$DA_PATH/sessions")"
+    report state
   else
     ST=FAIL
     MSG=$STATE_ERR
+    report state
   fi
-  report state
 
   if [ -n "$daemon_ok" ] && [ -n "$IMAGE" ]; then
     ST=note
@@ -1980,6 +2053,10 @@ if [ -t 0 ] && [ -t 1 ]; then
 fi
 args+=(
   --user "$(id -u):$(id -g)"
+  # The session store keeps $XDG_DATA_HOME/sextile private (0700). Docker makes
+  # that folder itself, root-owned, as the parent of the two binds below, so a
+  # user's own 0700 tmpfs stands there instead; the binds land inside it.
+  --tmpfs "/data/sextile:mode=0700,uid=$(id -u),gid=$(id -g)"
   --mount "$charts_mount"
   --mount "type=bind,source=$STATE_SRC,target=/state/sextile"
   --mount "type=bind,source=$CONFIG_SRC,target=/config/sextile"
@@ -2006,5 +2083,6 @@ done
 args+=("$IMAGE")
 
 start_wheel
-# The empty-array idiom keeps bash 3.2 quiet when nothing is forwarded.
+# The empty-array idiom keeps bash 3.2 quiet when nothing is forwarded. Docker
+# replaces this script, so it has the terminal's input and the signals itself.
 exec docker "${args[@]}" ${FWD[@]+"${FWD[@]}"}

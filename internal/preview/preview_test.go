@@ -5,13 +5,17 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/cruiserxyz/sextile/internal/astrolog"
 )
 
 func resetPreview(t *testing.T) *[]string {
@@ -22,6 +26,7 @@ func resetPreview(t *testing.T) *[]string {
 	previewMu.Lock()
 	previewImage = nil
 	previewVersion = 0
+	openSeq, shownN = 0, 0
 	previewServer = nil
 	previewURL = ""
 	previewEnd = false
@@ -31,7 +36,8 @@ func resetPreview(t *testing.T) *[]string {
 	legacyOpened = false
 	legacyProcess = nil
 	legacyDone = nil
-	viewerGroups = nil
+	legacyEnded = nil
+	viewers = nil
 	previewMu.Unlock()
 
 	origListen, origLaunch := listenPreview, launchBrowser
@@ -84,8 +90,12 @@ func TestShowServesAndRefreshesOneBrowserPage(t *testing.T) {
 	}
 
 	page := get(t, url)
-	if page.StatusCode != http.StatusOK || !strings.Contains(string(body(t, page)), "fetch('/version'") {
+	text := string(body(t, page))
+	if page.StatusCode != http.StatusOK || !strings.Contains(text, "fetch('/version'") {
 		t.Fatal("root page does not carry the automatic refresh loop")
+	}
+	if !strings.Contains(text, "const run='"+runToken+"';") {
+		t.Fatal("the page does not name the run that served it")
 	}
 	chart := get(t, url+"chart.svg")
 	if got := chart.Header.Get("Content-Type"); got != "image/svg+xml; charset=utf-8" {
@@ -94,7 +104,7 @@ func TestShowServesAndRefreshesOneBrowserPage(t *testing.T) {
 	if got := string(body(t, chart)); got != `<svg id="first"/>` {
 		t.Fatalf("first chart = %q", got)
 	}
-	if got := string(body(t, get(t, url+"version"))); got != "1" {
+	if got := string(body(t, get(t, url+"version"))); got != runToken+"-1" {
 		t.Fatalf("first version = %q, want 1", got)
 	}
 
@@ -117,7 +127,7 @@ func TestShowServesAndRefreshesOneBrowserPage(t *testing.T) {
 	if got := string(body(t, get(t, url+"chart.svg"))); got != `<svg id="second"/>` {
 		t.Fatalf("refreshed chart = %q", got)
 	}
-	if got := string(body(t, get(t, url+"version"))); got != "2" {
+	if got := string(body(t, get(t, url+"version"))); got != runToken+"-2" {
 		t.Fatalf("second version = %q, want 2", got)
 	}
 }
@@ -168,7 +178,7 @@ func TestSelectedModeDefaultsToTerminalXDG(t *testing.T) {
 }
 
 func TestSelectedModeAcceptsAllBackends(t *testing.T) {
-	for _, want := range []string{modeXD, modeTerminalXD, modeHTTP} {
+	for _, want := range []string{modeTerminalXD, modeHTTP, modeServe} {
 		t.Run(want, func(t *testing.T) {
 			t.Setenv(previewModeEnv, want)
 			got, err := selectedMode()
@@ -188,17 +198,12 @@ func TestSelectedModeRejectsUnknownBackend(t *testing.T) {
 
 func TestXDGBrowserCommands(t *testing.T) {
 	path := "/tmp/sextile-preview/chart.svg"
-	cmd := xdgBrowserCommand(path)
-	if got, want := cmd.Args, []string{"xdg-open", path}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("direct xdg argv = %#v, want %#v", got, want)
-	}
-
 	t.Setenv("TERMINAL", "st")
-	cmd, err := terminalXDGBrowserCommand(path)
+	cmd, err := terminalXDGBrowserCommand(path, "/tmp/sextile-preview/viewer-status-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := cmd.Args, []string{"st", "-e", "xdg-open", path}; !reflect.DeepEqual(got, want) {
+	if got, want := cmd.Args, []string{"st", "-e", "sh", "-c", `xdg-open "$1"; echo $? > "$2"`, "sh", path, "/tmp/sextile-preview/viewer-status-1"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("terminal xdg argv = %#v, want %#v", got, want)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
@@ -208,13 +213,14 @@ func TestXDGBrowserCommands(t *testing.T) {
 }
 
 func TestShowFileBackedModesWriteAndReusePrivateImage(t *testing.T) {
-	originalDirect, originalTerminal := launchXDGBrowser, launchTerminalXDGBrowser
+	originalTerminal, originalFind := launchTerminalXDGBrowser, findViewer
 	t.Cleanup(func() {
-		launchXDGBrowser, launchTerminalXDGBrowser = originalDirect, originalTerminal
+		launchTerminalXDGBrowser, findViewer = originalTerminal, originalFind
 		_ = Cleanup()
 	})
+	findViewer = func() error { return nil }
 
-	for _, mode := range []string{modeXD, modeTerminalXD} {
+	for _, mode := range []string{modeTerminalXD} {
 		t.Run(mode, func(t *testing.T) {
 			_ = Cleanup()
 			previewMu.Lock()
@@ -230,7 +236,6 @@ func TestShowFileBackedModesWriteAndReusePrivateImage(t *testing.T) {
 				}
 				return nil
 			}
-			launchXDGBrowser = open
 			launchTerminalXDGBrowser = open
 
 			path, err := Show([]byte("first"))
@@ -274,6 +279,9 @@ func TestCleanupStopsOwnedTerminalProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TERMINAL", terminal)
+	find := findViewer
+	findViewer = func() error { return nil }
+	t.Cleanup(func() { findViewer = find })
 
 	if _, err := Show([]byte("owned")); err != nil {
 		t.Fatal(err)
@@ -411,7 +419,9 @@ func freshTerminalPreview(t *testing.T) {
 	previewEnd = false
 	previewMu.Unlock()
 	t.Setenv(previewModeEnv, modeTerminalXD)
-	t.Cleanup(func() { _ = Cleanup() })
+	find := findViewer
+	findViewer = func() error { return nil }
+	t.Cleanup(func() { _ = Cleanup(); findViewer = find })
 }
 
 // TestClosedTerminalViewerOpensAgain is the operator's bug of 2026-10-05:
@@ -478,8 +488,7 @@ func TestFollowNeverReopensAClosedViewer(t *testing.T) {
 }
 
 // TestCtrlXInTheExitWindowOpensAgain pins the window between the viewer's
-// exit and the Wait goroutine taking the lock (the reviewer, hotfix round 1): the
-// test holds the lock across the exit, so the goroutine cannot record it, and
+// exit and the Wait goroutine taking the lock: the test holds the lock across the exit, so the goroutine cannot record it, and
 // an open request in that window must still launch a new viewer.
 func TestCtrlXInTheExitWindowOpensAgain(t *testing.T) {
 	freshTerminalPreview(t)
@@ -509,7 +518,7 @@ func TestCtrlXInTheExitWindowOpensAgain(t *testing.T) {
 }
 
 // TestCleanupStopsAClosedViewersGroup: a terminal that exits may leave a
-// child in its process group (the reviewer, hotfix round 1). Quit stops it although
+// child in its process group. Quit stops it although
 // the terminal itself is long gone.
 func TestCleanupStopsAClosedViewersGroup(t *testing.T) {
 	freshTerminalPreview(t)
@@ -550,15 +559,11 @@ func TestCleanupStopsAClosedViewersGroup(t *testing.T) {
 
 // processRunning reports whether pid is alive and not a zombie.
 func processRunning(pid string) bool {
-	stat, err := os.ReadFile("/proc/" + pid + "/stat")
-	if err != nil {
-		return false
-	}
-	fields := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+1:]))
-	return len(fields) > 0 && fields[0] != "Z"
+	state := processState(pid)
+	return state != "" && state != "Z"
 }
 
-// TestCtrlXCannotBeUsedUpByAnOlderPublish (the reviewer, hotfix round 2): after a
+// TestCtrlXCannotBeUsedUpByAnOlderPublish: after a
 // close, a Ctrl+X un-closes the viewer for every publish that follows it, so
 // an older follow publish landing first opens the viewer and the press's own
 // publish still succeeds; nothing is consumed.
@@ -583,10 +588,10 @@ func TestCtrlXCannotBeUsedUpByAnOlderPublish(t *testing.T) {
 	waitForLaunches(t, launches, 2)
 }
 
-// TestEmptyViewerGroupIsForgotten (the reviewer, hotfix round 2): a closed viewer
-// that left nothing in its process group is dropped, so quit can never signal
-// a reused group id.
-func TestEmptyViewerGroupIsForgotten(t *testing.T) {
+// A closed viewer's group stays this run's until quit: its terminal is not
+// reaped, so the id quit signals cannot be another process's group; quit
+// reaps it.
+func TestAClosedViewersGroupStaysThisRunsUntilQuit(t *testing.T) {
 	freshTerminalPreview(t)
 	launches := fakeTerminalViewer(t, "0")
 
@@ -595,14 +600,38 @@ func TestEmptyViewerGroupIsForgotten(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForLaunches(t, launches, 1)
+	previewMu.Lock()
+	pid := strconv.Itoa(viewers[0].cmd.Process.Pid)
+	previewMu.Unlock()
 	waitForViewerExit(t)
 
-	previewMu.Lock()
-	groups := append([]int(nil), viewerGroups...)
-	previewMu.Unlock()
-	if len(groups) != 0 {
-		t.Fatalf("viewerGroups = %v after an empty group's terminal exited, want none", groups)
+	if state := processState(pid); state != "Z" {
+		t.Fatalf("the closed viewer's terminal %s is %q, want it held unreaped (Z)", pid, state)
 	}
+	if err := Cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if processState(pid) == "" {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the closed viewer's terminal %s was not reaped at quit: %q", pid, processState(pid))
+}
+
+// processState is pid's state letter, "" when there is no such process.
+func processState(pid string) string {
+	stat, err := os.ReadFile("/proc/" + pid + "/stat")
+	if err != nil {
+		return ""
+	}
+	fields := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+1:]))
+	if len(fields) == 0 {
+		return ""
+	}
+	return fields[0]
 }
 
 // A closed wheel answers nobody. The session lives on: a publish that was
@@ -725,4 +754,385 @@ func TestWheelFormatPreference(t *testing.T) {
 			t.Errorf("after a PNG publish /chart.png is %q", got)
 		}
 	})
+}
+
+// TestTheWayComesFromTheSettingUnlessTheLauncherSetsIt holds the settings
+// row's rule: the setting's word picks the way, SEXTILE_PREVIEW_MODE (the
+// launcher's) wins, and FromEnvironment names the launcher's way in the
+// setting's words.
+func TestTheWayComesFromTheSettingUnlessTheLauncherSetsIt(t *testing.T) {
+	t.Cleanup(func() { UseWay("") })
+	for word, mode := range map[string]string{"terminal": modeTerminalXD, "browser": modeHTTP, "address": modeServe} {
+		t.Setenv(previewModeEnv, "")
+		UseWay(word)
+		if got, err := selectedMode(); err != nil || got != mode {
+			t.Errorf("setting %q: mode (%q, %v), want %q", word, got, err, mode)
+		}
+		if _, set := FromEnvironment(); set {
+			t.Errorf("setting %q: FromEnvironment says the launcher set the way", word)
+		}
+		t.Setenv(previewModeEnv, modeServe)
+		if got, _ := selectedMode(); got != modeServe {
+			t.Errorf("setting %q under the launcher: mode %q, want %q", word, got, modeServe)
+		}
+		if w, set := FromEnvironment(); !set || w != "address" {
+			t.Errorf("under the launcher: FromEnvironment (%q, %v), want address", w, set)
+		}
+	}
+}
+
+// TestTheTerminalWayWritesNothingWithoutAViewer holds 0066: the picture's file
+// is written only once the viewer's programs are found, and removed at once
+// when the viewer does not start.
+func TestTheTerminalWayWritesNothingWithoutAViewer(t *testing.T) {
+	originalTerminal, originalFind := launchTerminalXDGBrowser, findViewer
+	t.Cleanup(func() {
+		launchTerminalXDGBrowser, findViewer = originalTerminal, originalFind
+		_ = Cleanup()
+	})
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv(previewModeEnv, modeTerminalXD)
+	files := func() []string {
+		var out []string
+		_ = filepath.WalkDir(cache, func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && filepath.Base(p) != "lock" {
+				out = append(out, p)
+			}
+			return nil
+		})
+		return out
+	}
+	reset := func() {
+		_ = Cleanup()
+		previewMu.Lock()
+		previewEnd = false
+		previewMu.Unlock()
+	}
+
+	reset()
+	findViewer = func() error { return errors.New("no xdg-open") }
+	launchTerminalXDGBrowser = func(string) error { t.Fatal("a viewer was started without its programs"); return nil }
+	if _, err := Show([]byte("chart")); err == nil {
+		t.Error("Show without a viewer reported success")
+	}
+	if f := files(); len(f) != 0 {
+		t.Errorf("written without a viewer: %q", f)
+	}
+
+	reset()
+	findViewer = func() error { return nil }
+	launchTerminalXDGBrowser = func(path string) error {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("the viewer was handed a path that is not there: %v", err)
+		}
+		return errors.New("the terminal did not start")
+	}
+	if _, err := Show([]byte("chart")); err == nil {
+		t.Error("Show with a viewer that did not start reported success")
+	}
+	if f := files(); len(f) != 0 {
+		t.Errorf("left after the viewer did not start: %q", f)
+	}
+}
+
+// TestThePageBlanksAPictureNoLongerServed holds the operator's rule of
+// 2026-12-10: a browser tab left open does not keep the client's chart once
+// it is no longer served. The page's poll blanks the image on a failed fetch
+// and on an answer that is not ok.
+func TestThePageBlanksAPictureNoLongerServed(t *testing.T) {
+	for _, want := range []string{"function blank(){chart.removeAttribute('src');", "if(!response.ok){blank();}", "}catch(_){blank();}",
+		"if(!next.startsWith(run+'-')){\n        // Another run serves this address now: its picture is shown only\n        // through its own page, so the page is loaded again once it answers.\n        blank();"} {
+		if !strings.Contains(previewPage, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+}
+
+// Publish shows a picture only of the press the preview follows, and never
+// one older than the last shown: after Close no press is followed, and a
+// publish asked before another but arriving after it is refused.
+func TestPublishShowsOnlyTheNewestPictureOfTheFollowedPress(t *testing.T) {
+	resetPreview(t)
+	t.Setenv(previewModeEnv, "serve")
+	t.Cleanup(func() { _ = Close() })
+
+	if _, _, err := Publish(0, 1, []byte("none")); !errors.Is(err, ErrOlderPress) {
+		t.Fatalf("a publish with no press followed: %v, want ErrOlderPress", err)
+	}
+	Open(3)
+	if _, _, err := Publish(2, 1, []byte("older press")); !errors.Is(err, ErrOlderPress) {
+		t.Fatalf("a publish of an older press: %v, want ErrOlderPress", err)
+	}
+	if _, _, err := Publish(3, 5, []byte("newer")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Publish(3, 4, []byte("asked before")); !errors.Is(err, ErrOlderPress) {
+		t.Fatalf("a publish asked before the one shown: %v, want ErrOlderPress", err)
+	}
+	previewMu.RLock()
+	shown := string(previewImage)
+	previewMu.RUnlock()
+	if shown != "newer" {
+		t.Fatalf("serving %q, want the newer picture", shown)
+	}
+	if err := Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Publish(3, 6, []byte("after close")); !errors.Is(err, ErrOlderPress) {
+		t.Fatalf("a publish after Close: %v, want ErrOlderPress", err)
+	}
+}
+
+// The page's version names the run, so a tab open on another run's picture
+// sees a new version at this run's first.
+func TestTheVersionNamesTheRun(t *testing.T) {
+	rec := httptest.NewRecorder()
+	servePreview(rec, httptest.NewRequest("GET", "http://127.0.0.1/version", nil))
+	if v := rec.Body.String(); !strings.HasPrefix(v, runToken+"-") || len(runToken) != 16 {
+		t.Fatalf("version %q, want it to start with the run's token", v)
+	}
+}
+
+// A launcher word that is none of the three ways is still the launcher's: the
+// settings rows show it in force rather than the file's way.
+func TestALauncherWordOfItsOwnIsTheLaunchers(t *testing.T) {
+	t.Setenv(previewModeEnv, "wat")
+	if w, ok := FromEnvironment(); w != "wat" || !ok {
+		t.Fatalf("FromEnvironment = %q, %v, want the launcher's word", w, ok)
+	}
+}
+
+// The launcher may name the way in the setting's words; the preview takes it
+// as the rows say it is in force.
+func TestTheLauncherMayNameTheWayInTheSettingsWords(t *testing.T) {
+	for w, want := range wayModes {
+		t.Setenv(previewModeEnv, w)
+		if got, err := selectedMode(); err != nil || got != want {
+			t.Errorf("%s: mode %q, %v, want %q", w, got, err, want)
+		}
+	}
+}
+
+// Reset ends what one screen showed and leaves the preview to the next:
+// a publish on its way is refused, the server stops, and a new press shows
+// again. Cleanup ends it for good.
+func TestResetEndsAScreensPictureAndLeavesThePreviewToTheNext(t *testing.T) {
+	resetPreview(t)
+	t.Setenv(previewModeEnv, "serve")
+	t.Cleanup(func() { _ = Close() })
+
+	Open(1)
+	if _, _, err := Publish(1, 1, []byte("anna")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reset(); err != nil {
+		t.Fatal(err)
+	}
+	previewMu.RLock()
+	served := previewServer != nil || len(previewImage) != 0
+	previewMu.RUnlock()
+	if served {
+		t.Fatal("the screen's picture is still served after Reset")
+	}
+	if _, _, err := Publish(1, 2, []byte("late")); !errors.Is(err, ErrOlderPress) {
+		t.Fatalf("a publish on its way after Reset: %v, want ErrOlderPress", err)
+	}
+	Open(1)
+	if _, _, err := Publish(1, 3, []byte("bruno")); err != nil {
+		t.Fatalf("the next screen's press after Reset: %v", err)
+	}
+	if err := Cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	Open(2)
+	if _, _, err := Publish(2, 4, []byte("after the end")); err == nil {
+		t.Fatal("a picture was shown after Cleanup")
+	}
+}
+
+// realViewer is a terminal that runs what it is given after -e, and an
+// xdg-open that stops with status code: the viewer's own command, end to end.
+func realViewer(t *testing.T, code string) {
+	t.Helper()
+	dir := t.TempDir()
+	terminal := filepath.Join(dir, "fake-terminal")
+	if err := os.WriteFile(terminal, []byte("#!/bin/sh\nshift\nexec \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "xdg-open"), []byte("#!/bin/sh\nexit "+code+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TERMINAL", terminal)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func viewerEnd(t *testing.T, ended <-chan error) error {
+	t.Helper()
+	if ended == nil {
+		t.Fatal("the publish that started the viewer handed no end to watch")
+	}
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("the viewer's end never came")
+		return nil
+	}
+}
+
+// A viewer that never shows the picture says so: xdg-open's status reaches
+// the publish's end, and the picture's folder goes at once, no viewer holding
+// it. A viewer the user closes ends with nothing to say, and its picture stays
+// for the next open until quit.
+func TestTheViewersEndSaysWhetherItShowedThePicture(t *testing.T) {
+	t.Run("never shown", func(t *testing.T) {
+		freshTerminalPreview(t)
+		realViewer(t, "4")
+		Open(1)
+		_, ended, err := Publish(1, 1, []byte("client"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var failed *ViewerFailed
+		if err := viewerEnd(t, ended); !errors.As(err, &failed) || failed.Status != 4 {
+			t.Fatalf("the end of a viewer that never showed it = %v, want error 4", err)
+		}
+		run, err := astrolog.PrivateTempBase()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if left, _ := filepath.Glob(filepath.Join(run, "sextile-preview-*")); len(left) != 0 {
+			t.Fatalf("the picture's folder after a failed viewer: %v, want it gone", left)
+		}
+	})
+	t.Run("closed", func(t *testing.T) {
+		freshTerminalPreview(t)
+		realViewer(t, "0")
+		Open(2)
+		_, ended, err := Publish(2, 10, []byte("client"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		previewMu.Lock()
+		path := legacyPath
+		previewMu.Unlock()
+		if err := viewerEnd(t, ended); err != nil {
+			t.Fatalf("the end of a closed viewer = %v, want nil", err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("the picture after a closed viewer: %v, want it kept until quit", err)
+		}
+		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), viewerStatusName+"*")); len(left) != 0 {
+			t.Fatalf("status files left after their read: %v", left)
+		}
+		if _, ended, err := Publish(2, 11, []byte("follow")); !errors.Is(err, ErrViewerClosed) || ended != nil {
+			t.Fatalf("a follow after the close = (%v, %v), want ErrViewerClosed and nothing to watch", ended, err)
+		}
+	})
+}
+
+// An earlier viewer's failure, seen after a newer viewer was launched on the
+// same picture (an open in the exit's window), leaves the newer one's picture.
+func TestAnOlderViewersFailureLeavesTheNewerOnesPicture(t *testing.T) {
+	freshTerminalPreview(t)
+	dir := t.TempDir()
+	status := filepath.Join(dir, viewerStatusName+"1")
+	if err := os.WriteFile(status, []byte("4\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	older := &viewer{n: 1}
+	previewMu.Lock()
+	viewers, launches = []*viewer{older, {n: 2}}, 2
+	legacyDir, legacyPath = dir, filepath.Join(dir, chartImageName)
+	previewMu.Unlock()
+	t.Cleanup(func() {
+		previewMu.Lock()
+		viewers, legacyDir, legacyPath = nil, "", ""
+		previewMu.Unlock()
+	})
+	var failed *ViewerFailed
+	picture := filepath.Join(dir, chartImageName)
+	if err := os.WriteFile(picture, []byte("newer"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := viewerExited(older, status); !errors.As(err, &failed) {
+		t.Fatalf("the older viewer's end = %v, want its failure", err)
+	}
+	if got, err := os.ReadFile(picture); err != nil || string(got) != "newer" {
+		t.Fatalf("the newer viewer's picture = (%q, %v), want it kept", got, err)
+	}
+	if _, err := os.Stat(status); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the older viewer's status after its read: %v, want it gone", err)
+	}
+}
+
+// A session's end starts the publish count again: the next screen's first
+// publish, numbered from 1, is shown.
+func TestResetStartsThePublishCountAgain(t *testing.T) {
+	resetPreview(t)
+	Open(1)
+	if _, _, err := Publish(1, 20, []byte(`<svg id="first-session"/>`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reset(); err != nil {
+		t.Fatal(err)
+	}
+	Open(1)
+	if _, _, err := Publish(1, 1, []byte(`<svg id="next-session"/>`)); err != nil {
+		t.Fatalf("the next screen's first publish after a Reset: %v, want it shown", err)
+	}
+}
+
+// Every publish a live viewer shows hands the same end, so a screen that lost
+// the first publish's (fenced before it landed) watches the next one's.
+func TestEveryPublishOfALiveViewerHandsItsEnd(t *testing.T) {
+	freshTerminalPreview(t)
+	launches := fakeTerminalViewer(t, "60")
+	Open(1)
+	_, first, err := Publish(1, 1, []byte("first"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForLaunches(t, launches, 1)
+	_, again, err := Publish(1, 2, []byte("follow"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == nil || again != first {
+		t.Fatalf("the ends handed = %v then %v, want the live viewer's, both times", first, again)
+	}
+}
+
+// A picture that cannot be removed does not keep its viewer: stop signals the
+// viewer's group first, and says the removal failed.
+func TestAPictureThatCannotBeRemovedStillStopsItsViewer(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a privileged run removes a picture in a read-only folder")
+	}
+	freshTerminalPreview(t)
+	launches := fakeTerminalViewer(t, "60")
+	RequestOpen()
+	if _, err := Show([]byte("owned")); err != nil {
+		t.Fatal(err)
+	}
+	waitForLaunches(t, launches, 1)
+	previewMu.Lock()
+	dir, pid := legacyDir, viewers[0].cmd.Process.Pid
+	previewMu.Unlock()
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700); _ = os.RemoveAll(dir) })
+	if err := Cleanup(); err == nil {
+		t.Fatal("Cleanup answered nil although the picture could not be removed")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := syscall.Kill(-pid, 0); errors.Is(err, syscall.ESRCH) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the viewer's group %d survived a Cleanup whose removal failed", pid)
 }

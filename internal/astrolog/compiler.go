@@ -3,10 +3,11 @@ package astrolog
 import (
 	"errors"
 	"fmt"
-	"hash/fnv"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/cruiserxyz/sextile/internal/recipe"
 	"github.com/cruiserxyz/sextile/pkg/aspect"
@@ -92,21 +93,26 @@ type ExecutionPlan struct {
 	Invocations []Invocation
 }
 
-// PlanBundle is several projections of ONE ChartSpec compiled together. The
-// shared semantic prefix (Source+Frame+Object bands) is computed once and
-// exposed both as structured tokens (NormalizedPrefix, for tests/debug) and as
-// a stable PrefixFingerprint (a cache/reuse key) — never as the architectural
-// center; each plan still carries its own full argv.
-type PlanBundle struct {
-	NormalizedPrefix  []string
-	PrefixFingerprint string
-	Plans             []ExecutionPlan
-}
-
 // Compile lowers one (ChartSpec, Projection) into an ExecutionPlan. It is pure
 // and total: the spec is validated up front, so emission never has to ask "is
 // this valid?". The same spec+projection always yields byte-identical argv.
+//
+// Compile pins the default clock; CompileAt pins the clock of the question
+// being asked.
 func Compile(spec recipe.ChartSpec, p recipe.Projection) (ExecutionPlan, error) {
+	return CompileAt(spec, p, Clock{})
+}
+
+// CompileAt is Compile for a question made with clock.
+func CompileAt(spec recipe.ChartSpec, p recipe.Projection, clock Clock) (ExecutionPlan, error) {
+	if spec.Pair != nil {
+		return compilePair(spec, *spec.Pair, p, clock)
+	}
+	return compile(spec, p, clock)
+}
+
+// compile is CompileAt for a spec whose pair, if it has one, is not narrowed.
+func compile(spec recipe.ChartSpec, p recipe.Projection, clock Clock) (ExecutionPlan, error) {
 	if err := spec.Validate(); err != nil {
 		return ExecutionPlan{}, fmt.Errorf("astrolog: Compile: %w", err)
 	}
@@ -119,7 +125,7 @@ func Compile(spec recipe.ChartSpec, p recipe.Projection) (ExecutionPlan, error) 
 	if err := checkCompat(spec, p); err != nil {
 		return ExecutionPlan{}, fmt.Errorf("astrolog: Compile: %w", err)
 	}
-	prefix, temps, band, err := emitPrefix(spec, zonesChart(p), labelsChart(p))
+	prefix, temps, band, err := emitPrefix(spec, zonesChart(p), labelsChart(p), clock)
 	if err != nil {
 		return ExecutionPlan{}, err
 	}
@@ -191,49 +197,6 @@ func checkCompat(spec recipe.ChartSpec, p recipe.Projection) error {
 	return nil
 }
 
-// CompileBundle compiles several projections of ONE spec. It validates and
-// emits the shared prefix once, fingerprints it, then plans each projection
-// over it — so positions+aspects+image of a chart share a single compiled
-// prefix instead of the runner patching argv (the old "append -a" wart).
-func CompileBundle(spec recipe.ChartSpec, ps ...recipe.Projection) (PlanBundle, error) {
-	if err := spec.Validate(); err != nil {
-		return PlanBundle{}, fmt.Errorf("astrolog: CompileBundle: %w", err)
-	}
-	// A bundle shares one prefix across projections, so it never carries the
-	// chart zone pin (-zZ is the single-chart compute's alone, N23) nor a chart
-	// name (its wheel must not carry one, C5a).
-	prefix, temps, band, err := emitPrefix(spec, false, false)
-	if err != nil {
-		return PlanBundle{}, err
-	}
-	comp := comparisonInfoOf(spec)
-	plans := make([]ExecutionPlan, 0, len(ps))
-	for _, p := range ps {
-		if p == nil {
-			return PlanBundle{}, fmt.Errorf("astrolog: CompileBundle: nil Projection")
-		}
-		if err := p.Validate(); err != nil {
-			return PlanBundle{}, fmt.Errorf("astrolog: CompileBundle: %w", err)
-		}
-		if err := checkCompat(spec, p); err != nil {
-			return PlanBundle{}, fmt.Errorf("astrolog: CompileBundle: %w", err)
-		}
-		invs, err := emitProjection(prefix, temps, band, spec.Objects, comp, p)
-		if err != nil {
-			return PlanBundle{}, err
-		}
-		if err := carryRegistry(invs, spec); err != nil {
-			return PlanBundle{}, err
-		}
-		plans = append(plans, ExecutionPlan{Projection: p.Label(), Invocations: invs})
-	}
-	return PlanBundle{
-		NormalizedPrefix:  prefix,
-		PrefixFingerprint: fingerprint(prefix, temps),
-		Plans:             plans,
-	}, nil
-}
-
 // emitPrefix builds the Source+Frame+Object bands — the argv shared by every
 // projection of a spec — and any temp-file inputs the source needs staged.
 //
@@ -258,7 +221,7 @@ func CompileBundle(spec recipe.ChartSpec, ps ...recipe.Projection) (PlanBundle, 
 //	Source: -r0 <FILE0> <FILE1>     (the two charts staged as chart files)
 //	Frame:  -c <code> <zodiac pin> _Ys _sr0 :sz   (see frameBand)
 //	Object: =Yn|_Yn =Ynn|_Ynn [-R <n> …]        (honored — -r0 respects the object band)
-func emitPrefix(spec recipe.ChartSpec, zoned, labelled bool) ([]string, []TempFileInput, Band, error) {
+func emitPrefix(spec recipe.ChartSpec, zoned, labelled bool, clock Clock) ([]string, []TempFileInput, Band, error) {
 	frame, err := emitFrame(spec)
 	if err != nil {
 		return nil, nil, Band{}, err
@@ -269,7 +232,7 @@ func emitPrefix(spec recipe.ChartSpec, zoned, labelled bool) ([]string, []TempFi
 	// astrolog.as cannot move the rule a staged file or a search reads dates by
 	// (the specification C6). The clock pins stay the last run of the frame.
 	frame = append(frame, reformPin...)
-	frame = append(frame, CurrentClock().Pins()...)
+	frame = append(frame, clock.Pins()...)
 	switch src := spec.Source.(type) {
 	case recipe.MomentAtPlace:
 		var zone []string
@@ -302,7 +265,7 @@ func emitPrefix(spec recipe.ChartSpec, zoned, labelled bool) ([]string, []TempFi
 		if err != nil {
 			return nil, nil, Band{}, err
 		}
-		argv = append(argv, CurrentClock().Pins()...)
+		argv = append(argv, clock.Pins()...)
 		obj, err := emitObjects(spec.Objects)
 		if err != nil {
 			return nil, nil, Band{}, err
@@ -353,9 +316,12 @@ func emitPrefix(spec recipe.ChartSpec, zoned, labelled bool) ([]string, []TempFi
 		argv = append(argv, obj...)
 		// An `-rt` comparison reads its second chart's objects from the
 		// TRANSIT set, which `-R` never touches: a host that lists an
-		// absent object there would still make Astrolog compute it.
+		// absent object there would still make Astrolog compute it. The
+		// flips are part of the band, beside the objects.
 		if src.Relation == recipe.TransitToNatal {
-			argv = append(argv, emitTransitAbsentOff(CurrentAvailability())...)
+			off := emitTransitAbsentOff(CurrentAvailability())
+			argv = append(argv, off...)
+			obj = append(slices.Clone(obj), off...)
 		}
 		// The comparison path inherits the same aspect set: -r0 honors the
 		// aspect restrictions exactly as a single chart does, so nothing
@@ -423,7 +389,7 @@ func fileChartSource(src recipe.FileChart, spec recipe.ChartSpec, labelled bool)
 	}
 	pin, ok := zodiacPin(spec.Zodiac)
 	if !ok {
-		return nil, nil, fmt.Errorf("astrolog: Compile: unknown Zodiac %d", int(spec.Zodiac))
+		return nil, nil, fmt.Errorf("astrolog: Compile: unknown Zodiac %v", spec.Zodiac)
 	}
 	houses := []string{"-c", code}
 	before := append([]string(nil), reformPin...)
@@ -438,7 +404,10 @@ func fileChartSource(src recipe.FileChart, spec recipe.ChartSpec, labelled bool)
 	} else {
 		// The default also sets the offset, so a file's bare `-s` turns on
 		// Fagan-Bradley (offset 0) whatever offset a host astrolog.as holds.
-		if len(pin) == 1 && pin[0] == "_s" {
+		// A file that sets its own zodiac is read from that tropical start
+		// whatever the lens says, so its switches mean what FileZodiac reads
+		// them as: a toggle never turns the lens's own zodiac off.
+		if set, _ := FileZodiac(src.Record); set || len(pin) == 1 && pin[0] == "_s" {
 			pin = []string{"_s", "0"}
 		}
 		before = append(before, pin...)
@@ -508,7 +477,7 @@ func frameBand(houses recipe.HouseSystem, zodiac recipe.Zodiac) ([]string, error
 	}
 	pin, ok := zodiacPin(zodiac)
 	if !ok {
-		return nil, fmt.Errorf("astrolog: Compile: unknown Zodiac %d", int(zodiac))
+		return nil, fmt.Errorf("astrolog: Compile: unknown Zodiac %v", zodiac)
 	}
 	argv := append([]string{"-c", code}, pin...)
 	return append(argv, "_Ys", "_sr0", ":sz"), nil
@@ -806,7 +775,7 @@ func comparisonInfoOf(spec recipe.ChartSpec) comparisonInfo {
 // on purpose: -rt also applies Astrolog's TRANSIT restrictions to the outer
 // ring (dropping the transiting Moon and angles by default) and relabels the
 // legend, and the shipped bi-wheel is not this switch's to change. Argv is
-// a copy, so the shared prefix (and its fingerprint) is untouched.
+// a copy, so the compiled prefix is untouched.
 func (c comparisonInfo) textSource(argv []string) []string {
 	if c.transit && len(argv) > 0 && argv[0] == "-r0" {
 		argv[0] = "-rt"
@@ -1046,15 +1015,7 @@ func wantedObjects(o recipe.ObjectPolicy, av Availability) (map[int]bool, error)
 	if len(av.Default) == 0 {
 		return nil, errNoHostDefault
 	}
-	var on map[int]bool
-	if o.Baseline == recipe.Explicit {
-		on = make(map[int]bool)
-		for _, n := range o.Selected() {
-			on[n] = true
-		}
-	} else {
-		on = deltaSet(o, av)
-	}
+	on := deltaSet(o, av)
 	if len(o.Only) > 0 {
 		for n := range on {
 			if !o.Only.Has(n) {
@@ -1065,13 +1026,21 @@ func wantedObjects(o recipe.ObjectPolicy, av Availability) (map[int]bool, error)
 	return on, nil
 }
 
-// deltaSet is the host's default set with the policy's Add and Remove applied
-// as set operations: an Add is shown whether or not the host already lists it,
-// a Remove is hidden whether or not it does, and neither ever does the
-// opposite. (The policy cannot be validated against the host's set, so a
-// Remove of an object the host does not list, or an Add of one it does, is a
+// deltaSet is the objects a policy draws, as Astrolog numbers: under Explicit
+// its Selection, otherwise the host's default set with the policy's Add and
+// Remove applied as set operations: an Add is shown whether or not the host
+// already lists it, a Remove is hidden whether or not it does, and neither ever
+// does the opposite. (The policy cannot be validated against the host's set, so
+// a Remove of an object the host does not list, or an Add of one it does, is a
 // policy like any other and draws what it says.)
 func deltaSet(o recipe.ObjectPolicy, av Availability) map[int]bool {
+	if o.Baseline == recipe.Explicit {
+		on := make(map[int]bool, len(o.Selected()))
+		for _, n := range o.Selected() {
+			on[n] = true
+		}
+		return on
+	}
 	on := make(map[int]bool, len(av.Default)+len(o.Add))
 	for _, n := range av.Default {
 		on[n] = true
@@ -1109,26 +1078,6 @@ func deltaFlips(o recipe.ObjectPolicy, av Availability) ([]int, error) {
 	return out, nil
 }
 
-// fingerprint is a stable hash of the shared prefix — a cache/reuse key, not a
-// security digest. FNV-1a over the NUL-joined prefix tokens, then the staged
-// inputs. Folding the temp contents in is what keeps the key correct for a
-// Comparison: its prefix carries EMPTY file-path slots (filled at execution),
-// so two distinct comparisons would otherwise collide on an identical prefix.
-func fingerprint(prefix []string, temps []TempFileInput) string {
-	h := fnv.New64a()
-	for _, tok := range prefix {
-		_, _ = h.Write([]byte(tok))
-		_, _ = h.Write([]byte{0})
-	}
-	for _, t := range temps {
-		_, _ = h.Write([]byte(strconv.Itoa(t.ArgIndex)))
-		_, _ = h.Write([]byte{0})
-		_, _ = h.Write([]byte(t.Content))
-		_, _ = h.Write([]byte{0})
-	}
-	return strconv.FormatUint(h.Sum64(), 16)
-}
-
 // houseCode maps a recipe.HouseSystem to astrolog's `-c` value. This is the
 // astrolog-fact half of the house abstraction; the semantic half is in recipe.
 func houseCode(h recipe.HouseSystem) (string, bool) {
@@ -1163,7 +1112,9 @@ func houseCode(h recipe.HouseSystem) (string, bool) {
 //   - the transiting side of `-tr` (`-RT0`) is the visible set minus the cusp
 //     points, before the marks (a return is one row per cycle, so the lunar
 //     return stays), banded whenever it differs from the main default, which is
-//     what Astrolog's return default carries.
+//     what Astrolog's return default carries. Astrolog lists a return by the
+//     natal side alone, so that side drops each body the transiting side does
+//     not list; bodies marked apart on the two sides leave no return.
 //
 // A cusp point has no sky rows, so a sky search carries it harmlessly. An empty
 // Explicit set stays the bare `-R0` and `-RT0`.
@@ -1181,7 +1132,7 @@ func houseCode(h recipe.HouseSystem) (string, bool) {
 // the side, for any reason, are ignored, as for o.Only (narrowByMarks).
 func timelineBand(src TimelineSource, o recipe.ObjectPolicy, transitMarks recipe.ObjectSet, a recipe.AspectPolicy, d DefaultSets, moon int) (Band, error) {
 	av := CurrentAvailability()
-	visible := visibleObjectNumbers(o, d.Main)
+	visible := deltaSet(o, Availability{Default: d.Main})
 	// An object without its ephemeris file is not visible, whatever the policy
 	// or the host's default says: the side is then banded without it.
 	for _, n := range av.AbsentNumbers() {
@@ -1199,6 +1150,18 @@ func timelineBand(src TimelineSource, o recipe.ObjectPolicy, transitMarks recipe
 				natal[n] = true
 			}
 		}
+	}
+	// A return is one body against itself, and Astrolog's return search reads
+	// the natal side's list alone (charts3.cpp, fReturn): the natal side lists
+	// only the bodies the transiting side lists too.
+	returning := map[int]bool{}
+	if src == TimelineReturn {
+		for n := range visible {
+			returning[n] = !isCuspPoint(n)
+		}
+		narrowByMarks(returning, transitMarks, av)
+		natal = maps.Clone(natal)
+		maps.DeleteFunc(natal, func(n int, _ bool) bool { return !isCuspPoint(n) && !returning[n] })
 	}
 	objects := emitNodeMode(o)
 	if show, banded := bandedList(natal, d.Main); banded {
@@ -1222,10 +1185,6 @@ func timelineBand(src TimelineSource, o recipe.ObjectPolicy, transitMarks recipe
 			objects = append(objects, emitShowList(flagTransitShow, show)...)
 		}
 	case src == TimelineReturn:
-		transiting := make(map[int]bool, len(visible))
-		for n := range visible {
-			transiting[n] = !isCuspPoint(n)
-		}
 		// Astrolog's return side by default is its main set; the cusp points
 		// leave both, so an untouched lens emits no transiting band at all.
 		var mainNoCusps []int
@@ -1234,8 +1193,7 @@ func timelineBand(src TimelineSource, o recipe.ObjectPolicy, transitMarks recipe
 				mainNoCusps = append(mainNoCusps, n)
 			}
 		}
-		narrowByMarks(transiting, transitMarks, av)
-		if show, banded := bandedList(transiting, mainNoCusps); banded {
+		if show, banded := bandedList(returning, mainNoCusps); banded {
 			objects = append(objects, emitShowList(flagTransitShow, show)...)
 		}
 	}
@@ -1300,29 +1258,6 @@ func cycleBand(other aspect.Object, nodes recipe.NodeForm) (Band, error) {
 	return newBand(emitShowList(flagMainShow, []int{sunObjectNumber, n}), emitShowList(flagAspectShow, []int{cycleConjunctionAspect}), emitNodeMode(recipe.ObjectPolicy{Nodes: nodes})), nil
 }
 
-// visibleObjectNumbers is the policy's visible set as Astrolog object numbers,
-// resolved without consulting any Go-side default list: under a delta baseline
-// the starting point is mainDefault, which was read from Astrolog.
-func visibleObjectNumbers(o recipe.ObjectPolicy, mainDefault []int) map[int]bool {
-	visible := make(map[int]bool)
-	if o.Baseline == recipe.Explicit {
-		for _, n := range o.Selected() {
-			visible[n] = true
-		}
-		return visible
-	}
-	for _, n := range mainDefault {
-		visible[n] = true
-	}
-	for _, n := range o.Add.Members() {
-		visible[n] = true
-	}
-	for _, n := range o.Remove.Members() {
-		delete(visible, n)
-	}
-	return visible
-}
-
 // bandedList returns the members of set (true entries), ascending, and whether
 // that list differs from the side's default set read from Astrolog (so a band is
 // needed). An empty set differs from any non-empty default and is the bare list.
@@ -1351,4 +1286,167 @@ func uniqueInts(s []int) []int {
 		}
 	}
 	return out
+}
+
+// PairSets is the bodies each chart of a pair shows, as Astrolog's object
+// numbers. A chart's set holds what is selected in that chart, or every body of
+// the lens when none is, less the bodies Astrolog has no data for at that
+// chart's date. The sets are explicit: an empty one is a chart that shows no
+// body, not a chart with nothing selected.
+type PairSets = recipe.PairBodies
+
+// The switches of a pair's calls that carry the two sets. `-M20` and `-XM20`
+// take the same three strings: chart 1's `-R0` list, chart 2's, and a last one
+// with the union of both (Astrolog 8.00 charts2.cpp 466 and 484, xcharts2.cpp
+// 519-534 and xcharts0.cpp 1074). `-~A` is the aspect hook: a chart's own `-R0`
+// does not stop the other chart's body from forming an aspect with it. `_~0`
+// before it turns expressions on: a host astrolog.as with `=~0` or `-~0` turns
+// every hook off, the clear band does not undo that, and the pair would then
+// show aspects outside the two sets without a word. The Moon filters need no such
+// word: their readers refuse output the filter did not apply to.
+const (
+	flagPairMacros      = "-M20"
+	flagPairWheelMacros = "-XM20"
+	flagExpressionsOn   = "_~0"
+	flagAspectHook      = "-~A"
+)
+
+// pairObjects is a set as the sorted, repeat-free numbers it holds.
+func pairObjects(nums []int) []int {
+	out := slices.Clone(nums)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// union is the numbers of both charts, ascending.
+func pairUnion(s PairSets) []int { return pairObjects(append(slices.Clone(s.First), s.Second...)) }
+
+// narrows reports whether the two sets differ from their union, so that the
+// call needs a string and a hook of its own. When both equal it, the call is
+// the one a pair without per-chart sets makes.
+func pairNarrows(s PairSets) bool {
+	u := pairUnion(s)
+	return !slices.Equal(pairObjects(s.First), u) || !slices.Equal(pairObjects(s.Second), u)
+}
+
+// maxMacroWords is how many words one macro string may hold: Astrolog reads at
+// most 99 parameters of a command line it runs from a macro, and ignores the
+// rest with a warning (astrolog.cpp, MAXSWITCHES).
+const maxMacroWords = 99
+
+// pairList is a set as the one string a macro runs: `-R0` and its numbers, an
+// empty set being the bare `-R0`, which restricts every body. A set of more
+// bodies than a macro can name goes as `-R1` and the registry's other objects,
+// which unrestricts every body and then restricts those. It fails when neither
+// form fits, so a set is never cut short.
+func pairList(nums []int, reg aspect.Registry) (string, error) {
+	nums = pairObjects(nums)
+	sw, list := flagMainShow, nums
+	if len(nums)+1 > maxMacroWords {
+		sw, list = "-R1", nil
+		for _, o := range reg {
+			if !slices.Contains(nums, o.Number) {
+				list = append(list, o.Number)
+			}
+		}
+		if len(list)+1 > maxMacroWords {
+			return "", fmt.Errorf("a set of %d bodies out of %d does not fit in a macro of %d words", len(nums), len(reg), maxMacroWords)
+		}
+	}
+	parts := []string{sw}
+	for _, n := range pairObjects(list) {
+		parts = append(parts, strconv.Itoa(n))
+	}
+	return strings.Join(parts, " "), nil
+}
+
+// pairSide is the AstroExpression term that is true when the body bound to
+// variable v (`@v` is chart 1's body of a pair, `@x` chart 2's) is in nums:
+// an `Or` of `Equ` terms, so the rule can be read in the command. An empty set
+// is the literal 0.
+func pairSide(v string, nums []int) string {
+	nums = pairObjects(nums)
+	if len(nums) == 0 {
+		return "0"
+	}
+	e := "Equ @" + v + " " + strconv.Itoa(nums[0])
+	for _, n := range nums[1:] {
+		e = "Or " + e + " Equ @" + v + " " + strconv.Itoa(n)
+	}
+	return e
+}
+
+// pairExpression is the `-~A` expression that gives every pair of bodies
+// outside the two sets a negative orb, so Astrolog never forms that aspect.
+func pairExpression(s PairSets) string {
+	return "If Not And " + pairSide("v", s.First) + " " + pairSide("x", s.Second) + " =z -1.0"
+}
+
+// pairTail is what a pair's call carries after its own switches to show each
+// chart its own bodies: the calculation strings, the hook and, for a picture,
+// the strings that draw each ring. It is empty when the sets change nothing:
+// both equal their union and the call's own band draws exactly that union.
+func pairTail(s PairSets, picture bool, reg aspect.Registry, bandIsUnion bool) ([]string, error) {
+	if !pairNarrows(s) && bandIsUnion {
+		return nil, nil
+	}
+	var strs []string
+	for _, set := range [][]int{s.First, s.Second, pairUnion(s)} {
+		str, err := pairList(set, reg)
+		if err != nil {
+			return nil, err
+		}
+		strs = append(strs, str)
+	}
+	tail := append([]string{flagPairMacros}, strs...)
+	if picture {
+		tail = append(tail, flagPairWheelMacros)
+		tail = append(tail, strs...)
+	}
+	return append(tail, flagExpressionsOn, flagAspectHook, pairExpression(s)), nil
+}
+
+// CompilePair is Compile for a Comparison whose two charts each show their own
+// set of bodies. Every call it returns (rows, raw report, Details and the
+// picture) carries the strings and the hook of pairTail, after the hook-clear
+// band, so a host astrolog.as cannot replace them.
+//
+// Astrolog warns when a body has no data at a chart's date and the call drops
+// that body and runs again. A pair's call does not, with sets or without: its
+// sets already leave such a body out, so a warning is a fault and the call is
+// refused. The call carries no list of drawn objects, which is what that retry
+// reads.
+func CompilePair(spec recipe.ChartSpec, sets PairSets, p recipe.Projection) (ExecutionPlan, error) {
+	return compilePair(spec, sets, p, Clock{})
+}
+
+// compilePair is CompilePair for a question made with clock.
+func compilePair(spec recipe.ChartSpec, sets PairSets, p recipe.Projection, clock Clock) (ExecutionPlan, error) {
+	if !isComparison(spec) {
+		return ExecutionPlan{}, fmt.Errorf("astrolog: CompilePair: the source is not a Comparison")
+	}
+	for _, side := range [][]int{sets.First, sets.Second} {
+		for _, n := range side {
+			if _, ok := spec.Registry.ByNumber(n); !ok {
+				return ExecutionPlan{}, fmt.Errorf("astrolog: CompilePair: object %d is not in the registry", n)
+			}
+		}
+	}
+	plan, err := compile(spec, p, clock)
+	if err != nil {
+		return ExecutionPlan{}, err
+	}
+	drawn, err := ArgvObjectNumbers(spec.Objects)
+	bandIsUnion := err == nil && slices.Equal(drawn, pairUnion(sets))
+	for i, inv := range plan.Invocations {
+		tail, err := pairTail(sets, inv.Artifact == ImageFile, spec.Registry, bandIsUnion)
+		if err != nil {
+			return ExecutionPlan{}, fmt.Errorf("astrolog: CompilePair: %w", err)
+		}
+		inv.Argv = append(slices.Clone(inv.Argv), tail...)
+		inv.call.argv = slices.Clone(inv.Argv)
+		inv.call.Objects = nil
+		plan.Invocations[i] = inv
+	}
+	return plan, nil
 }

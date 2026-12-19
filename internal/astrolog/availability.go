@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -71,32 +70,6 @@ type AbsentGroup struct {
 	Names []string
 }
 
-// Groups is the absent objects among nums (all of them when nums is nil), one
-// group per file, in object-number order of each file's first object.
-func (a Availability) Groups(nums []int) []AbsentGroup {
-	var keep map[int]bool
-	if nums != nil {
-		keep = map[int]bool{}
-		for _, n := range nums {
-			keep[n] = true
-		}
-	}
-	var out []AbsentGroup
-	for _, n := range a.AbsentNumbers() {
-		if keep != nil && !keep[n] {
-			continue
-		}
-		file := a.Absent[n]
-		i := slices.IndexFunc(out, func(g AbsentGroup) bool { return g.File == file })
-		if i < 0 {
-			out = append(out, AbsentGroup{File: file})
-			i = len(out) - 1
-		}
-		out[i].Names = append(out[i].Names, a.Names[n])
-	}
-	return out
-}
-
 // ErrBodyUnavailable is a search refused because its body has no ephemeris
 // file; the call never reaches Astrolog.
 var ErrBodyUnavailable = errors.New("astrolog: body without an ephemeris file")
@@ -119,7 +92,7 @@ func CurrentAvailability() Availability {
 // environment values Astrolog and the Swiss Ephemeris take their folders from.
 func AvailabilityFolder() string {
 	var parts []string
-	for _, k := range []string{"SE_EPHE_PATH", "ASTROLOG", "ASTR800", "ASTR"} {
+	for _, k := range []string{"SE_EPHE_PATH", envAll, envVersion, envVer} {
 		parts = append(parts, k+"="+os.Getenv(k))
 	}
 	// The Astrolog that would run: a different binary reads different files.
@@ -241,21 +214,27 @@ func probeCandidates(registry []aspect.RegistryObject, out string) []int {
 // probeCall is the cast probeCast asks of the given objects at probeJD. The
 // probe asks whether a body has its ephemeris, not for a form, so it pins the
 // mean Node and Lilith: a host's own `=Yn` or `=Ynn` changes nothing it learns.
-func probeCall(nums []int) (BodyCall, error) {
-	spec := recipe.ChartSpec{Source: recipe.MomentAtPlace{JD: probeJD, Lon: 0, Lat: 0}}
+func probeCall(nums []int, clock Clock) (BodyCall, error) {
+	return probeCallAt(nums, probeJD, recipe.ObjectPolicy{}, clock)
+}
+
+// probeCallAt is probeCall at another moment, with the Node and Lilith in o's
+// form: the natural Lilith has dates of its own.
+func probeCallAt(nums []int, at float64, o recipe.ObjectPolicy, clock Clock) (BodyCall, error) {
+	spec := recipe.ChartSpec{Source: recipe.MomentAtPlace{JD: at, Lon: 0, Lat: 0}}
 	frame, err := emitFrame(spec)
 	if err != nil {
 		return BodyCall{}, err
 	}
-	jd, err := momentArg(probeJD)
+	jd, err := momentArg(at)
 	if err != nil {
 		return BodyCall{}, err
 	}
 	argv := []string{"-qj", jd, "-zl", formatLon(0), formatLat(0)}
 	argv = append(argv, frame...)
 	argv = append(argv, reformPin...)
-	argv = append(argv, CurrentClock().Pins()...)
-	obj := append(emitShowList(flagMainShow, nums), emitNodeMode(recipe.ObjectPolicy{})...)
+	argv = append(argv, clock.Pins()...)
+	obj := append(emitShowList(flagMainShow, nums), emitNodeMode(o)...)
 	argv = append(argv, obj...)
 	argv = append(argv, "=v0", "-Yw", "0")
 	call := newBodyCall(argv, newBand(obj, nil))
@@ -267,10 +246,16 @@ func probeCall(nums []int) (BodyCall, error) {
 // the missing-file names and the first line Astrolog wrote on stderr; no
 // stderr line refuses it (probingCall).
 func probeCast(ctx context.Context, nums []int) (string, []string, string, error) {
-	call, err := probeCall(nums)
+	call, err := probeCall(nums, ClockOf(ctx))
 	if err != nil {
 		return "", nil, "", err
 	}
+	return castProbe(ctx, call, nil)
+}
+
+// castProbe is probeCast for a probe call already made. heard, when set,
+// receives every stderr line.
+func castProbe(ctx context.Context, call BodyCall, heard *[]string) (string, []string, string, error) {
 	if err := validateArgv(call.argv); err != nil {
 		return "", nil, "", err
 	}
@@ -280,6 +265,7 @@ func probeCast(ctx context.Context, nums []int) (string, []string, string, error
 	}
 	var files []string
 	var said string
+	positionsCall.heard = heard
 	out, _, err := spawn(ctx, positionsCall.reportingMissing(&files).sayingFirst(&said).probingCall())
 	if err != nil {
 		return "", nil, "", err

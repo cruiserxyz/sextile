@@ -1,12 +1,13 @@
 package astrolog
 
-import "sync"
+import "context"
 
 // The clock preference (the specification): how Astrolog prints a time and a
-// date, chosen by the operator in preferences.yaml and read ONCE at start. It
-// is held here, beside the compiler that spells it, because it is a display
-// pin on every call and not a property of any one chart; a per-call reader
-// would be a live reload the spec rules out (C12).
+// date, chosen by the operator in the settings file. It is a display pin on
+// every call and not a property of any one chart: each question that prints a
+// time carries the clock it was made with (a request's Clock, or the context
+// of a chart call, WithClock), so a change of clock is a new question and no
+// answer of the old one can pass for the new.
 
 // HourForm is the clock's hour form.
 type HourForm uint8
@@ -31,24 +32,17 @@ type Clock struct {
 	Dates DateOrder
 }
 
-var (
-	clockMu   sync.RWMutex
-	clockHeld Clock
-)
+type clockKey struct{}
 
-// SetClock holds the session's clock preference. It is called once, when the
-// startup read lands, before the first Astrolog call.
-func SetClock(c Clock) {
-	clockMu.Lock()
-	clockHeld = c
-	clockMu.Unlock()
+// WithClock is ctx carrying the clock the chart calls made under it pin.
+func WithClock(ctx context.Context, c Clock) context.Context {
+	return context.WithValue(ctx, clockKey{}, c)
 }
 
-// CurrentClock is the held preference.
-func CurrentClock() Clock {
-	clockMu.RLock()
-	defer clockMu.RUnlock()
-	return clockHeld
+// ClockOf is the clock ctx carries: the default when it carries none.
+func ClockOf(ctx context.Context) Clock {
+	c, _ := ctx.Value(clockKey{}).(Clock)
+	return c
 }
 
 // Pins is the two display switches for the clock, as a fresh slice. Each is a

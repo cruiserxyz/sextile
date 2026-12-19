@@ -404,7 +404,7 @@ func TestCrossAspectsRecordsSpawns(t *testing.T) {
 func TestComputeRawReportReturnsCommand(t *testing.T) {
 	t.Run("success pastes back", func(t *testing.T) {
 		path, argvLog := fakeBinary(t, t.TempDir(), "echo report text")
-		report, command, err := ComputeRawReport(context.Background(), hellenisticSpec(t), recipe.ChartRawReport())
+		report, command, err := computeRawText(context.Background(), hellenisticSpec(t), recipe.ChartRawReport())
 		if err != nil {
 			t.Fatalf("ComputeRawReport: %v", err)
 		}
@@ -426,7 +426,7 @@ func TestComputeRawReportReturnsCommand(t *testing.T) {
 	})
 	t.Run("failure after spawn", func(t *testing.T) {
 		path, argvLog := fakeBinary(t, t.TempDir(), "exit 3")
-		_, command, err := ComputeRawReport(context.Background(), hellenisticSpec(t), recipe.ChartRawReport())
+		_, command, err := computeRawText(context.Background(), hellenisticSpec(t), recipe.ChartRawReport())
 		if err == nil {
 			t.Fatal("nonzero exit must fail")
 		}
@@ -438,7 +438,7 @@ func TestComputeRawReportReturnsCommand(t *testing.T) {
 	t.Run("no spawn", func(t *testing.T) {
 		fakeBinary(t, t.TempDir(), "exit 0")
 		binary = filepath.Join(t.TempDir(), "missing")
-		_, command, err := ComputeRawReport(context.Background(), hellenisticSpec(t), recipe.ChartRawReport())
+		_, command, err := computeRawText(context.Background(), hellenisticSpec(t), recipe.ChartRawReport())
 		if err == nil || command != "" {
 			t.Errorf("command = %q, err = %v; want no command and an error", command, err)
 		}
@@ -452,8 +452,8 @@ func TestInScopeArgvUnchanged(t *testing.T) {
 	prefix := []string{"-qj", "2446232.0000000005", "-zl", "11:34E", "48:08N", "-zi", "", "", "-c", "14", "_s", "_Ys", "_sr0", ":sz", "-qag", "10", "15", "1582", "12:00am", "0", "0:00E", "0:00N", "=Yt", "_Yd", "=Yn", "_Ynn", "-R", "11", "-R", "17", "-R", "18", "-R", "25", "-R", "28"}
 	positions := slices.Concat(prefix, []string{"=v0", "-Yw", "0", "-k"})
 	aspects := slices.Concat(prefix, []string{"=v0", "-Yw", "0", "-aa", "-k"})
-	// C8: a raw report also asks for the degree character (`-k0`, no colour).
-	rawChart := slices.Concat(prefix, []string{"=j0", "-k0"})
+	// C8: a raw report also asks for colours and the degree character (`-k`).
+	rawChart := slices.Concat(prefix, []string{"=j0", "-k"})
 	probe := []string{"-qj", "2446232.0000000005", "-zl", "11:34E", "48:08N", "-zi", "", "", "-c", "14", "_s", "_Ys", "_sr0", ":sz", "-qag", "10", "15", "1582", "12:00am", "0", "0:00E", "0:00N", "=Yt", "_Yd", "_Yn", "_Ynn", "=v0", "-Yw", "0", "-k"}
 
 	cases := []struct {
@@ -467,7 +467,7 @@ func TestInScopeArgvUnchanged(t *testing.T) {
 			return err
 		}, [][]string{positions}},
 		{"ComputeRawReport", func(ctx context.Context) error {
-			_, _, err := ComputeRawReport(ctx, hellenisticSpec(t), recipe.ChartRawReport())
+			_, _, err := computeRawText(ctx, hellenisticSpec(t), recipe.ChartRawReport())
 			return err
 		}, [][]string{rawChart}},
 	}
@@ -527,9 +527,7 @@ func TestRecordedCommandQuotesBinaryPath(t *testing.T) {
 // byte for byte — the positions spawn and the aspects spawn alike. Raw holds
 // both captured stdouts joined by "\n---\n". Live binary, skipped without it.
 func TestAcceptanceSingleChartCommandsReplay(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary acceptance test")
-	}
+	needAstrolog(t)
 	out, err := ComputeChart(context.Background(), hellenisticSpec(t))
 	if err != nil {
 		t.Fatalf("ComputeChart: %v", err)

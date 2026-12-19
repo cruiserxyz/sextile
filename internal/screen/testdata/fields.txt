@@ -1,0 +1,174 @@
+# Every field of the screen's Model and of every feature view (door.View), with
+# its kind (decision 0111, "root it deep"; fields_test.go holds it):
+#   machinery            how the screen works: options, asks, timers, the quit
+#   cache <what>         derived from an answer or a file read, replaced, never the owner
+#   owner <layer>        the field is an owning layer: sitting, statechart, ask, views
+#   ui <region>          user state the statechart region owns: start, popups, leader,
+#                        mode, repeat, focus, surfaces, shows
+#   ui view              a feature's own state in its view (design paper § 5)
+#   owns <fact>          the one owner of a fact, named in one word; no two fields own one
+#   part <id>            part of the fact the owns line <id> names
+#   copy <id> <census>   a known second owner: it holds what <id> (an owns or owner line, or
+#                        the store's store.<Type>.<field>) owns; <census> names its row in the
+#                        owners census (known1-6, N1-N12). The copies are counted against a
+#                        ceiling that may only fall (fieldCopiesCeiling)
+# machinery holds no fact: a machinery field of the type an owns field holds fails.
+# A field holding a struct is one line: the line is for the field, not its parts.
+# A new field fails the test until it is listed here.
+
+screen.Model.opt            machinery      the screen's options
+screen.Model.drawn          machinery      the provenance of the frame last drawn
+screen.Model.shownAspects  machinery
+screen.Model.shownAspectsAsk  machinery
+screen.Model.shownAspectsAsked  machinery
+screen.Model.shownAspectsMem  cache answer   the narrowed Aspects lists asked
+screen.Model.width          machinery      the terminal's size
+screen.Model.height         machinery      the terminal's size
+screen.Model.sit            owner sitting
+screen.Model.st             owner statechart
+screen.Model.eng            owner ask
+screen.Model.text           machinery      the chart text's ask row
+screen.Model.textAsk        machinery      the question last asked of it
+screen.Model.textAsked      machinery
+screen.Model.wheel  machinery
+screen.Model.publish  machinery
+screen.Model.wheelAsk  machinery
+screen.Model.wheelAsked  machinery
+screen.Model.published  machinery
+screen.Model.wheelShows   cache answer   what the Log last said the published picture shows
+screen.Model.viewerEnd   machinery      the watch of the terminal viewer's end
+screen.Model.textFrame      cache answer   the frame Bodies draws
+screen.Model.results        cache answer   the casts the comparisons remember
+screen.Model.givenUp        cache answer   the casts and cross lists of comparison runs, for the runs after a given-up one
+screen.Model.mem            cache answer   the chart text's memory
+screen.Model.pre            machinery      the prefetch
+screen.Model.stationsRow    machinery
+screen.Model.stations       cache answer   the station marks of the last frame asked
+screen.Model.views          owner views    each view's fields are listed below
+screen.Model.voidRow        machinery
+screen.Model.void           cache answer   whether the Moon is void at the frame's moment
+screen.Model.voidOwed       machinery
+screen.Model.voids          cache answer   the void months held
+screen.Model.readers        machinery      the quit
+screen.Model.stopReader     machinery      the quit
+screen.Model.engineDone     machinery      the quit
+screen.Model.popups         ui popups      the open popups' values by invocation; the region holds their order and kinds
+screen.Model.answered       cache answer   the surfaces' accepted answers, each with the want it answers (take)
+screen.Model.acts           machinery      the doors' rows
+screen.Model.listed         machinery      the listed features
+screen.Model.keyMap         machinery
+screen.Model.probed         machinery      what the start waits for
+screen.Model.prefsRead      machinery      what the start waits for
+screen.Model.atlasRead      machinery      what the start waits for
+screen.Model.objectsRead    machinery      what the start waits for
+screen.Model.aspectsRead    machinery      what the start waits for
+screen.Model.candidate      cache file     the place the settings file gives Now, start only: cleared at the charts' set-up
+screen.Model.atlas          cache file     the atlas
+screen.Model.held           owns settings  the settings in force, as the file was last read
+screen.Model.lens           copy sitting.Sitting.lens known2   Astrolog's object and aspect registries
+screen.Model.casts          cache answer   Astrolog's cast per chart and houses
+screen.Model.reportRow      machinery
+screen.Model.reportAsked    machinery      the report question last asked
+screen.Model.reportHasAsked machinery
+screen.Model.reportMem      cache answer   the reports read
+screen.Model.loading        machinery      the waiting tab's label timer
+screen.Model.nowTickGen     machinery      the minute timer
+screen.Model.switchGen      machinery      the switch's wait for a writer
+screen.Model.sessionPos     cache file     the charts folder's position
+screen.Model.sessionsListed cache file     the sessions list, read with the position
+screen.Model.restore        machinery      the restore's and the scan's asks
+screen.Model.log            owns said      what the Log has said this run, and the large Log's standing lines
+screen.Model.writeErr       machinery      the quit's write failure, for the caller
+screen.Model.charts         machinery      the chart list's asks
+
+timeline.view.in            machinery      the inputs the view belongs to
+timeline.view.open          ui view        the days Enter opened
+timeline.view.closedNow     ui view
+timeline.view.marks         ui view        the rows Space marked
+timeline.view.query         ui view        the filter
+timeline.view.searching     ui view           0121 § 9 point 3, Thread 5: the view keeps the line left open; the mode names the line with the keys
+timeline.view.hidden        ui view
+timeline.view.opened        ui view
+timeline.view.before        ui view
+timeline.view.entered       ui view           0121: stays the view's (the entered row)
+timeline.view.landed        ui view           0121: stays the view's (the entered row)
+
+sitting.Sitting.id              machinery      names the consultation an answer was asked under
+sitting.Sitting.slots           owns charts    the slots: their charts, times, places, selection
+sitting.Sitting.cursor          owns chart-cursor
+sitting.Sitting.lens            owns lens      the registries and the chosen policies
+sitting.Sitting.tab             owns comparison-tab
+sitting.Sitting.records         copy store.SessionHandle.Session N10   the working copy of the session file (0041)
+sitting.Sitting.files           copy store.SessionHandle.Session N10
+sitting.Sitting.failed          owns failed-reads   the restored chart files whose read failed
+sitting.Sitting.volatile        owns unsaved-choices   the choices for charts with no file, until quit
+sitting.Sitting.drawnKept       copy store.SessionHandle.Session N10
+sitting.Sitting.aspectsKept     copy store.SessionHandle.Session N10
+sitting.Sitting.defAspects      copy screen.Model.held N4   deliberate: the sitting needs it without the settings
+sitting.Sitting.defBodies       copy screen.Model.held N4
+sitting.Sitting.aspectsOwn      owns own-aspects-choice
+sitting.Sitting.bodiesOwn       owns own-bodies-choice
+sitting.Sitting.bodiesDefaulted part sitting.Sitting.bodiesOwn
+sitting.Sitting.view            owns view      the chosen view's lens name
+sitting.Sitting.moved           copy store.SessionHandle.Session N10
+sitting.Sitting.target          owns now-wanted-moment   deliberate beside the floating slot's Time (N6)
+sitting.Sitting.follows         part sitting.Sitting.target
+sitting.tabMemory.base          part sitting.Sitting.tab
+sitting.tabMemory.at            part sitting.Sitting.tab
+sitting.tabMemory.lastSelected  part sitting.Sitting.tab
+
+screen.Config.Accessible          owns accessible-mode
+screen.Config.Color               owns colour-mode
+screen.Config.FocusColourName     cache file     the held settings' colour, filled by Model.style at each use
+screen.Config.CursorRowColourName cache file     the held settings' colour, filled by Model.style at each use
+screen.Config.Session             copy screen.Options.Session N12   the same handle, copied at launch
+screen.Config.Version             machinery
+screen.Config.Copyright           machinery
+screen.Config.Launch              machinery
+screen.Options.Config             owns launch-config
+screen.Options.Session            owns session-handle
+screen.Options.Settings           cache file     the settings file as read at launch, taken once by New into held
+screen.Options.Flags              owns flags
+screen.Options.Now                machinery
+screen.Options.Wait               machinery
+screen.Options.Unlisted           machinery
+screen.Options.NoLane             machinery
+screen.Options.AskRunner          machinery
+screen.Options.Provenance         machinery
+screen.Options.Reports            machinery
+screen.Options.Clipboard          machinery
+screen.Options.SwitchRefused      machinery
+screen.Options.StartNote          machinery
+
+choosers.Config.Write           machinery
+choosers.Config.Ident           machinery
+moment.Config.Show              machinery      a moment in the Chart panel's words
+remove.Config.Session           copy screen.Options.Session N12
+remove.Config.Style             copy screen.Options.Config N8
+remove.Config.Ident             machinery
+remove.Config.Text              machinery      the surface it names
+sessions.Config.Ident           machinery
+sessions.Config.List            machinery
+sessions.Config.Delete          machinery
+sessions.Config.Rename          machinery
+save.Config.Dir                 machinery      the charts folder
+save.Config.Session             copy screen.Options.Session N12
+save.Config.Record              machinery
+save.Config.Reason              machinery
+save.Config.Quote               machinery
+settings.Config.Flags           copy screen.Options.Flags N12
+settings.Config.Set             machinery
+settings.Config.SetAll          machinery
+settings.Config.Unset           machinery
+settings.Config.Read            machinery
+settings.Config.Write           machinery
+settings.Config.Zone            machinery      the computer's time zone, read at the first start
+settings.Config.CommandsKeys    machinery      the keys no key of the screen runs, from its key tables
+templatetab.Config.Text         machinery      the surface it names
+templatetab.Config.Facts        machinery
+templatetab.Config.Templates    cache file     the templates read at start
+templatetab.Config.Rules        cache file     the rules read at start
+timeline.Config.Search          machinery
+timeline.Config.Reason          machinery
+timeline.Config.Text            machinery      the surface it names
+timeline.Config.Voids           machinery

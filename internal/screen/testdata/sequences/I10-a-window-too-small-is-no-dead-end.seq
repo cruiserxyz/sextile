@@ -1,0 +1,5 @@
+start nocity
+# A window too small to draw the screen is no dead end: a larger window goes on.
+key esc
+key esc
+resize 60 20

@@ -1,0 +1,459 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1210" height="648" viewBox="0 0 1209.6 648.0" role="img" xml:space="preserve">
+<title>The Sextile Tour: the aspects with Uranus, in Details.</title>
+<rect width="100%" height="100%" fill="#1e1e1e"/>
+<g shape-rendering="crispEdges">
+</g>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
+<path d="M8.4 9.0 L4.2 9.0 L4.2 18.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="9.0" x2="16.8" y2="9.0" stroke-width="1.2" stroke="#585858"/>
+<text x="16.8 25.2 33.6 50.4 58.8 67.2 75.6 84.0 92.4" y="14.0" fill="#d0d0d0">[1]Status</text>
+<path d="M638.4 9.0 L642.6 9.0 L642.6 18.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="100.8" y1="9.0" x2="638.4" y2="9.0" stroke-width="1.2" stroke="#585858"/>
+<path d="M655.2 9.0 L651.0 9.0 L651.0 18.0" fill="none" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="655.2" y1="9.0" x2="663.6" y2="9.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4 697.2 714.0 722.4 739.2" y="14.0" fill="#23d18b" font-weight="bold">[0]②in①</text>
+<path d="M1201.2 9.0 L1205.4 9.0 L1205.4 18.0" fill="none" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="756.0" y1="9.0" x2="1201.2" y2="9.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="18.0" x2="4.2" y2="36.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 16.8 25.2 33.6 42.0 50.4 58.8 75.6 92.4 100.8 109.2 117.6 126.0 134.4 142.8 151.2 159.6 168.0 176.4 184.8 193.2 201.6 210.0 218.4 226.8 235.2 243.6 252.0 260.4 268.8 277.2 285.6 294.0 302.4 310.8 319.2 327.6 336.0 344.4 352.8 361.2 369.6 378.0 386.4 394.8 403.2 411.6 420.0 428.4" y="32.0" fill="#cccccc">scratch→~/.local/share/sextile/sessions/s_scratch</text>
+<line x1="642.6" y1="18.0" x2="642.6" y2="36.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="18.0" x2="651.0" y2="36.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="655.2 663.6 672.0 680.4 688.8 705.6 714.0 722.4 739.2 747.6 756.0 764.4 772.8 789.6 798.0 806.4 814.8 823.2 831.6 840.0" y="32.0" fill="#ffffff">ChartforSolareclipse</text>
+<line x1="1205.4" y1="18.0" x2="1205.4" y2="36.0" stroke-width="1.2" stroke="#23d18b"/>
+<path d="M8.4 45.0 L4.2 45.0 L4.2 36.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<path d="M638.4 45.0 L642.6 45.0 L642.6 36.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="45.0" x2="638.4" y2="45.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="36.0" x2="651.0" y2="54.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="655.2 663.6 672.0 688.8 697.2 705.6 722.4 730.8 739.2 756.0 764.4 772.8 781.2 798.0 806.4 814.8 823.2 831.6 848.4 856.8 865.2 882.0 890.4 898.8 907.2 924.0 932.4 940.8 957.6 966.0 974.4 982.8 991.2 999.6 1008.0 1024.8 1033.2 1041.6 1050.0 1058.4 1066.8 1075.2 1108.8 1117.2 1125.6 1134.0 1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="50.0" fill="#ffffff">WedAug12,202619:37(DTZone1E)Bassum,Germany8°43E52°5…</text>
+<line x1="1205.4" y1="36.0" x2="1205.4" y2="54.0" stroke-width="1.2" stroke="#23d18b"/>
+<path d="M8.4 63.0 L4.2 63.0 L4.2 72.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="63.0" x2="16.8" y2="63.0" stroke-width="1.2" stroke="#585858"/>
+<text x="16.8 25.2 33.6 50.4 58.8 67.2 75.6 84.0" y="68.0" fill="#d0d0d0">[2]Chart</text>
+<path d="M638.4 63.0 L642.6 63.0 L642.6 72.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="92.4" y1="63.0" x2="638.4" y2="63.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="54.0" x2="651.0" y2="72.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="655.2 663.6 672.0 680.4 688.8 705.6 714.0 730.8 739.2 747.6 756.0 764.4 772.8 781.2 789.6 798.0 806.4 823.2 831.6 840.0 856.8 865.2 873.6 890.4 898.8 907.2 924.0 932.4 940.8 957.6 966.0 974.4 982.8 1008.0 1016.4 1024.8 1033.2 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1125.6 1134.0 1142.4 1176.0 1184.4 1192.8" y="68.0" fill="#666666">Chart#2comparisonforSatDec19,20264:02(STZone1E)4°…</text>
+<line x1="1205.4" y1="54.0" x2="1205.4" y2="72.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="72.0" x2="4.2" y2="90.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4" y="86.0" fill="#23d18b">①</text>
+<text x="25.2 33.6 42.0 50.4 58.8 75.6 84.0 92.4 100.8 109.2 117.6 126.0 151.2 159.6 168.0 184.8 193.2 201.6 218.4 226.8 235.2 252.0 260.4 268.8 277.2 294.0 302.4 310.8 319.2 327.6 336.0 344.4 352.8 369.6 378.0 394.8 403.2 420.0 428.4 436.8 445.2 453.6 462.0 470.4 487.2 495.6 504.0 512.4 520.8 529.2 537.6 604.8 613.2 621.6 630.0" y="86.0" fill="#cccccc">SolareclipseWedAug12,202619:37:00+2DTBassum,GermanyWhTr</text>
+<line x1="642.6" y1="72.0" x2="642.6" y2="90.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="72.0" x2="651.0" y2="90.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="72.0" x2="1205.4" y2="90.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="90.0" x2="4.2" y2="108.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4" y="104.0" fill="#23d18b" font-weight="bold">②</text>
+<text x="25.2 151.2 159.6 168.0 184.8 193.2 201.6 218.4 226.8 235.2 252.0 260.4 268.8 277.2 302.4 310.8 319.2 327.6 336.0 344.4 352.8 369.6 378.0 420.0 428.4 436.8 445.2 453.6 462.0 470.4 478.8 487.2 495.6 512.4 520.8 604.8 613.2 621.6 630.0" y="104.0" fill="#cccccc" font-weight="bold">~SatDec19,20264:02:59+1Amsterdam,NLWhTr</text>
+<line x1="642.6" y1="90.0" x2="642.6" y2="108.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="90.0" x2="651.0" y2="108.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="104.0" fill="#cccccc">22:</text>
+<text x="705.6 714.0 722.4 730.8 739.2 747.6 764.4 772.8 781.2 789.6 798.0" y="104.0" fill="#23d18b">Uranus(Gem)</text>
+<text x="814.8 823.2 831.6 848.4 856.8 865.2 873.6" y="104.0" fill="#f5f543">Conwith</text>
+<text x="890.4 898.8 907.2 915.6 924.0 940.8 949.2 957.6 966.0 974.4 982.8" y="104.0" fill="#23d18b">[Gem]Uranus</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="104.0" fill="#e5e5e5">-orb:s2°36&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="104.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="90.0" x2="1205.4" y2="108.0" stroke-width="1.2" stroke="#23d18b"/>
+<path d="M8.4 117.0 L4.2 117.0 L4.2 108.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<path d="M638.4 117.0 L642.6 117.0 L642.6 108.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="117.0" x2="579.6" y2="117.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="630.0" y1="117.0" x2="638.4" y2="117.0" stroke-width="1.2" stroke="#585858"/>
+<text x="579.6 596.4 604.8 621.6" y="122.0" fill="#585858">2of2</text>
+<line x1="651.0" y1="108.0" x2="651.0" y2="126.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="122.0" fill="#cccccc">23:</text>
+<text x="705.6 714.0 722.4 730.8 739.2 747.6 764.4 772.8 781.2 789.6 798.0" y="122.0" fill="#23d18b">Uranus(Gem)</text>
+<text x="814.8 823.2 831.6 848.4 856.8 865.2 873.6" y="122.0" fill="#f14c4c">Squwith</text>
+<text x="890.4 898.8 907.2 915.6 924.0" y="122.0" fill="#f5f543">(Vir)</text>
+<text x="940.8 949.2 957.6 966.0" y="122.0" fill="#f14c4c">Mars</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="122.0" fill="#e5e5e5">-orb:s2°12&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="122.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="108.0" x2="1205.4" y2="126.0" stroke-width="1.2" stroke="#23d18b"/>
+<path d="M8.4 135.0 L4.2 135.0 L4.2 144.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="135.0" x2="16.8" y2="135.0" stroke-width="1.2" stroke="#585858"/>
+<text x="16.8 25.2 33.6 50.4 67.2 75.6 92.4" y="140.0" fill="#d0d0d0">[3]②in①</text>
+<path d="M638.4 135.0 L642.6 135.0 L642.6 144.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="109.2" y1="135.0" x2="638.4" y2="135.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="126.0" x2="651.0" y2="144.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="140.0" fill="#cccccc">26:</text>
+<text x="714.0 722.4 730.8 739.2 747.6" y="140.0" fill="#3b8eea">Pluto</text>
+<text x="764.4 772.8 781.2 789.6 798.0 814.8 823.2 831.6 848.4 856.8 865.2 873.6 890.4 898.8 907.2 915.6 924.0 940.8 949.2 957.6 966.0 974.4 982.8" y="140.0" fill="#23d18b">[Aqu]Triwith[Gem]Uranus</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="140.0" fill="#e5e5e5">-orb:s1°10&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="140.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="126.0" x2="1205.4" y2="144.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="144.0" x2="4.2" y2="162.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0" y="158.0" fill="#f14c4c">☉Sun</text>
+<text x="109.2 117.6 126.0 142.8 151.2 159.6 168.0 176.4 184.8" y="158.0" fill="#cccccc" opacity="0.6">Leo20°01&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="158.0" fill="#f14c4c">Sag27°12&#39;</text>
+<rect x="310.8" y="144.0" width="16.8" height="18.0" fill="#5fafff" shape-rendering="crispEdges"/>
+<text x="344.4 352.8" y="158.0" fill="#f5f543" font-weight="bold">12</text>
+<text x="378.0 411.6" y="158.0" fill="#cccccc">||</text>
+<text x="436.8" y="158.0" fill="#cccccc" opacity="0.6">8</text>
+<text x="445.2" y="158.0" fill="#cccccc">|</text>
+<line x1="642.6" y1="144.0" x2="642.6" y2="162.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="144.0" x2="651.0" y2="162.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="158.0" fill="#cccccc">29:</text>
+<text x="705.6 714.0 722.4 730.8 739.2 747.6 764.4 772.8 781.2 789.6 798.0 814.8 823.2 831.6 848.4 856.8 865.2 873.6 890.4 898.8 907.2 915.6 924.0" y="158.0" fill="#23d18b">Uranus(Gem)Triwith(Aqu)</text>
+<text x="940.8 949.2 957.6 966.0 974.4" y="158.0" fill="#3b8eea">Pluto</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="158.0" fill="#ffffff">-orb:a1°21&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="158.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="144.0" x2="1205.4" y2="162.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="162.0" x2="4.2" y2="180.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4" y="176.0" fill="#3b8eea">☽</text>
+<text x="25.2 33.6 42.0 50.4" y="176.0" fill="#23d18b">Moon</text>
+<text x="109.2 117.6 126.0 142.8 151.2 159.6 168.0 176.4 184.8" y="176.0" fill="#cccccc" opacity="0.6">Leo20°02&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="176.0" fill="#23d18b">Ari20°01&#39;</text>
+<text x="378.0" y="176.0" fill="#cccccc">|</text>
+<text x="394.8" y="176.0" fill="#f5f543" font-weight="bold">4</text>
+<text x="411.6" y="176.0" fill="#cccccc">|</text>
+<text x="436.8" y="176.0" fill="#cccccc" opacity="0.6">8</text>
+<text x="445.2" y="176.0" fill="#cccccc">|</text>
+<line x1="642.6" y1="162.0" x2="642.6" y2="180.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="162.0" x2="651.0" y2="180.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="176.0" fill="#cccccc">30:</text>
+<text x="697.2 705.6 714.0 722.4 730.8 739.2 747.6" y="176.0" fill="#3b8eea">Neptune</text>
+<text x="764.4 772.8 781.2 789.6 798.0" y="176.0" fill="#f14c4c">[Ari]</text>
+<text x="814.8 823.2 831.6 848.4 856.8 865.2 873.6" y="176.0" fill="#29b8db">Sexwith</text>
+<text x="890.4 898.8 907.2 915.6 924.0 940.8 949.2 957.6 966.0 974.4 982.8" y="176.0" fill="#23d18b">[Gem]Uranus</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="176.0" fill="#e5e5e5">-orb:s1°20&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="176.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="162.0" x2="1205.4" y2="180.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="180.0" x2="4.2" y2="198.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8 67.2 75.6" y="194.0" fill="#23d18b">☿Mercury</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8" y="194.0" fill="#cccccc" opacity="0.6">Leo5°06&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="194.0" fill="#f14c4c">Sag19°37&#39;</text>
+<rect x="310.8" y="180.0" width="19.9" height="18.0" fill="#5f87ff" shape-rendering="crispEdges"/>
+<text x="344.4 352.8" y="194.0" fill="#f5f543" font-weight="bold">12</text>
+<text x="378.0 411.6" y="194.0" fill="#cccccc">||</text>
+<text x="436.8" y="194.0" fill="#cccccc" opacity="0.6">8</text>
+<text x="445.2" y="194.0" fill="#cccccc">|</text>
+<line x1="642.6" y1="180.0" x2="642.6" y2="198.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="180.0" x2="651.0" y2="198.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="194.0" fill="#cccccc">34:</text>
+<text x="697.2 705.6 714.0 722.4 730.8 739.2 747.6" y="194.0" fill="#23d18b">Mercury</text>
+<text x="764.4 772.8 781.2 789.6 798.0" y="194.0" fill="#f14c4c">(Leo)</text>
+<text x="814.8 823.2 831.6 848.4 856.8 865.2 873.6" y="194.0" fill="#29b8db">Sexwith</text>
+<text x="890.4 898.8 907.2 915.6 924.0 940.8 949.2 957.6 966.0 974.4 982.8" y="194.0" fill="#23d18b">[Gem]Uranus</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="194.0" fill="#e5e5e5">-orb:s2°22&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="194.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="180.0" x2="1205.4" y2="198.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="198.0" x2="4.2" y2="216.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8" y="212.0" fill="#23d18b">♀Venus</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8" y="212.0" fill="#cccccc" opacity="0.6">Lib5°53&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="212.0" fill="#3b8eea">Sco11°21&#39;</text>
+<rect x="310.8" y="198.0" width="14.7" height="18.0" fill="#5fafff" shape-rendering="crispEdges"/>
+<text x="378.0 411.6 445.2" y="212.0" fill="#cccccc">|||</text>
+<text x="462.0 470.4" y="212.0" fill="#cccccc" opacity="0.6">10</text>
+<text x="478.8 487.2" y="212.0" fill="#f14c4c" font-weight="bold">11</text>
+<line x1="642.6" y1="198.0" x2="642.6" y2="216.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="198.0" x2="651.0" y2="216.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="212.0" fill="#cccccc">35:</text>
+<text x="705.6 714.0 722.4 730.8 739.2 747.6 764.4 772.8 781.2 789.6 798.0" y="212.0" fill="#23d18b">Uranus(Gem)</text>
+<text x="814.8 823.2 831.6 848.4 856.8 865.2 873.6" y="212.0" fill="#29b8db">Sexwith</text>
+<text x="890.4 898.8 907.2 915.6 924.0" y="212.0" fill="#f14c4c">(Ari)</text>
+<text x="940.8 949.2 957.6 966.0 974.4 982.8" y="212.0" fill="#f5f543">Saturn</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="212.0" fill="#e5e5e5">-orb:s2°38&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="212.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="198.0" x2="1205.4" y2="216.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="216.0" x2="4.2" y2="234.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4" y="230.0" fill="#f14c4c">♂Mars</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8" y="230.0" fill="#cccccc" opacity="0.6">Can0°54&#39;</text>
+<text x="210.0 218.4 226.8 252.0 260.4 268.8 277.2 285.6" y="230.0" fill="#f5f543">Vir7°33&#39;</text>
+<rect x="310.8" y="216.0" width="10.5" height="18.0" fill="#87afff" shape-rendering="crispEdges"/>
+<text x="378.0 411.6" y="230.0" fill="#cccccc">||</text>
+<text x="428.4" y="230.0" fill="#cccccc" opacity="0.6">7</text>
+<text x="445.2" y="230.0" fill="#cccccc">|</text>
+<text x="453.6" y="230.0" fill="#23d18b" font-weight="bold">9</text>
+<line x1="642.6" y1="216.0" x2="642.6" y2="234.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="216.0" x2="651.0" y2="234.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="230.0" fill="#cccccc">37:</text>
+<text x="714.0 722.4 730.8 739.2 747.6 764.4 772.8 781.2 789.6 798.0 814.8 823.2 831.6 848.4 856.8 865.2 873.6 890.4 898.8 907.2 915.6 924.0 940.8 949.2 957.6 966.0 974.4 982.8" y="230.0" fill="#23d18b">Venus(Lib)Triwith[Gem]Uranus</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="230.0" fill="#e5e5e5">-orb:s3°09&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="230.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="216.0" x2="1205.4" y2="234.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="234.0" x2="4.2" y2="252.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8 67.2 75.6" y="248.0" fill="#f14c4c">♃Jupiter</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8" y="248.0" fill="#cccccc" opacity="0.6">Leo9°33&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6 294.0" y="248.0" fill="#f14c4c">Leo26°57&#39;℞</text>
+<rect x="310.8" y="234.0" width="7.4" height="18.0" fill="#ffafaf" shape-rendering="crispEdges"/>
+<text x="378.0 411.6" y="248.0" fill="#cccccc">||</text>
+<text x="436.8" y="248.0" fill="#f5f543" font-weight="bold">8</text>
+<text x="445.2" y="248.0" fill="#cccccc">|</text>
+<line x1="642.6" y1="234.0" x2="642.6" y2="252.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="234.0" x2="651.0" y2="252.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="248.0" fill="#cccccc">45:</text>
+<text x="705.6 714.0 722.4 730.8 739.2 747.6 764.4 772.8 781.2 789.6 798.0" y="248.0" fill="#23d18b">Uranus(Gem)</text>
+<text x="814.8 823.2 831.6 848.4 856.8 865.2 873.6" y="248.0" fill="#29b8db">Sexwith</text>
+<text x="890.4 898.8 907.2 915.6 924.0" y="248.0" fill="#f14c4c">(Ari)</text>
+<text x="940.8 949.2 957.6 966.0 974.4 982.8 991.2" y="248.0" fill="#3b8eea">Neptune</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="248.0" fill="#ffffff">-orb:a3°43&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="248.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="234.0" x2="1205.4" y2="252.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="252.0" x2="4.2" y2="270.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8 67.2" y="266.0" fill="#f5f543">♄Saturn</text>
+<text x="109.2 117.6 126.0 142.8 151.2 159.6 168.0 176.4 184.8 193.2" y="266.0" fill="#cccccc" opacity="0.6">Ari14°30&#39;℞</text>
+<text x="210.0 218.4 226.8 252.0 260.4 268.8 277.2 285.6" y="266.0" fill="#f14c4c">Ari7°59&#39;</text>
+<rect x="310.8" y="252.0" width="10.5" height="18.0" fill="#87afff" shape-rendering="crispEdges"/>
+<text x="378.0" y="266.0" fill="#cccccc">|</text>
+<text x="394.8" y="266.0" fill="#f5f543" font-weight="bold">4</text>
+<text x="411.6 445.2" y="266.0" fill="#cccccc">||</text>
+<line x1="642.6" y1="252.0" x2="642.6" y2="270.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="252.0" x2="651.0" y2="270.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="663.6 672.0 680.4" y="266.0" fill="#cccccc">52:</text>
+<text x="714.0 722.4 730.8 739.2 747.6" y="266.0" fill="#3b8eea">Nadir</text>
+<text x="764.4 772.8 781.2 789.6 798.0 814.8 823.2 831.6 848.4 856.8 865.2 873.6" y="266.0" fill="#f5f543">(Tau)Conwith</text>
+<text x="890.4 898.8 907.2 915.6 924.0 940.8 949.2 957.6 966.0 974.4 982.8" y="266.0" fill="#23d18b">[Gem]Uranus</text>
+<text x="1024.8 1041.6 1050.0 1058.4 1066.8 1083.6 1092.0 1100.4 1108.8 1117.2 1125.6" y="266.0" fill="#ffffff">-orb:a6°16&#39;</text>
+<text x="1142.4 1159.2 1167.6 1176.0 1184.4 1192.8" y="266.0" fill="#0dbc79">-powe…</text>
+<line x1="1205.4" y1="252.0" x2="1205.4" y2="270.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="270.0" x2="4.2" y2="288.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8 67.2" y="284.0" fill="#23d18b">♅Uranus</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8" y="284.0" fill="#cccccc" opacity="0.6">Gem5°20&#39;</text>
+<text x="210.0 218.4 226.8 252.0 260.4 268.8 277.2 285.6 294.0" y="284.0" fill="#23d18b">Gem2°44&#39;℞</text>
+<rect x="310.8" y="270.0" width="25.2" height="18.0" fill="#af0000" shape-rendering="crispEdges"/>
+<text x="378.0 411.6" y="284.0" fill="#cccccc">||</text>
+<text x="420.0" y="284.0" fill="#3b8eea" font-weight="bold">6</text>
+<text x="445.2" y="284.0" fill="#cccccc">|</text>
+<line x1="642.6" y1="270.0" x2="642.6" y2="288.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="270.0" x2="651.0" y2="288.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="270.0" x2="1205.4" y2="288.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="288.0" x2="4.2" y2="306.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8 67.2 75.6" y="302.0" fill="#3b8eea">♆Neptune</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8 193.2" y="302.0" fill="#cccccc" opacity="0.6">Ari4°04&#39;℞</text>
+<text x="210.0 218.4 226.8 252.0 260.4 268.8 277.2 285.6" y="302.0" fill="#f14c4c">Ari1°37&#39;</text>
+<rect x="310.8" y="288.0" width="12.6" height="18.0" fill="#87afff" shape-rendering="crispEdges"/>
+<text x="378.0" y="302.0" fill="#cccccc">|</text>
+<text x="394.8" y="302.0" fill="#f5f543" font-weight="bold">4</text>
+<text x="411.6 445.2" y="302.0" fill="#cccccc">||</text>
+<line x1="642.6" y1="288.0" x2="642.6" y2="306.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="288.0" x2="651.0" y2="306.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="288.0" x2="1205.4" y2="306.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="306.0" x2="4.2" y2="324.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8" y="320.0" fill="#3b8eea">♇Pluto</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8 193.2" y="320.0" fill="#cccccc" opacity="0.6">Aqu3°54&#39;℞</text>
+<text x="210.0 218.4 226.8 252.0 260.4 268.8 277.2 285.6" y="320.0" fill="#23d18b">Aqu3°59&#39;</text>
+<rect x="310.8" y="306.0" width="25.2" height="18.0" fill="#005fff" shape-rendering="crispEdges"/>
+<text x="369.6" y="320.0" fill="#3b8eea" font-weight="bold">2</text>
+<text x="378.0 411.6 445.2" y="320.0" fill="#cccccc">|||</text>
+<line x1="642.6" y1="306.0" x2="642.6" y2="324.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="306.0" x2="651.0" y2="324.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="306.0" x2="1205.4" y2="324.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="324.0" x2="4.2" y2="342.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8 67.2" y="338.0" fill="#11a8cd">☊N.Node</text>
+<text x="84.0" y="338.0" fill="#11a8cd" opacity="0.6">m</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8" y="338.0" fill="#cccccc" opacity="0.6">Pis0°19&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="338.0" fill="#23d18b">Aqu23°31&#39;</text>
+<rect x="310.8" y="324.0" width="15.8" height="18.0" fill="#5fafff" shape-rendering="crispEdges"/>
+<text x="369.6" y="338.0" fill="#3b8eea" font-weight="bold">2</text>
+<text x="378.0" y="338.0" fill="#cccccc">|</text>
+<text x="386.4" y="338.0" fill="#cccccc" opacity="0.6">3</text>
+<text x="411.6 445.2" y="338.0" fill="#cccccc">||</text>
+<line x1="642.6" y1="324.0" x2="642.6" y2="342.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="324.0" x2="651.0" y2="342.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="324.0" x2="1205.4" y2="342.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="342.0" x2="4.2" y2="360.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8 67.2" y="356.0" fill="#11a8cd">☋S.Node</text>
+<text x="84.0" y="356.0" fill="#11a8cd" opacity="0.6">m</text>
+<text x="109.2 117.6 126.0 151.2 159.6 168.0 176.4 184.8" y="356.0" fill="#cccccc" opacity="0.6">Vir0°19&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="356.0" fill="#f14c4c">Leo23°31&#39;</text>
+<rect x="310.8" y="342.0" width="15.8" height="18.0" fill="#5fafff" shape-rendering="crispEdges"/>
+<text x="378.0 411.6" y="356.0" fill="#cccccc">||</text>
+<text x="436.8" y="356.0" fill="#f5f543" font-weight="bold">8</text>
+<text x="445.2" y="356.0" fill="#cccccc">|</text>
+<text x="453.6" y="356.0" fill="#cccccc" opacity="0.6">9</text>
+<line x1="642.6" y1="342.0" x2="642.6" y2="360.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="342.0" x2="651.0" y2="360.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="342.0" x2="1205.4" y2="360.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="360.0" x2="4.2" y2="378.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0 50.4 58.8 67.2" y="374.0" fill="#11a8cd">⚸Lilith</text>
+<text x="84.0" y="374.0" fill="#11a8cd" opacity="0.6">m</text>
+<text x="109.2 117.6 126.0 142.8 151.2 159.6 168.0 176.4 184.8" y="374.0" fill="#cccccc" opacity="0.6">Sag26°18&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="374.0" fill="#f5f543">Cap10°38&#39;</text>
+<rect x="310.8" y="360.0" width="16.8" height="18.0" fill="#5fafff" shape-rendering="crispEdges"/>
+<text x="344.4 352.8" y="374.0" fill="#cccccc" opacity="0.6">12</text>
+<text x="361.2" y="374.0" fill="#23d18b" font-weight="bold">1</text>
+<text x="378.0 411.6 445.2" y="374.0" fill="#cccccc">|||</text>
+<line x1="642.6" y1="360.0" x2="642.6" y2="378.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="360.0" x2="651.0" y2="378.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="360.0" x2="1205.4" y2="378.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="378.0" x2="4.2" y2="396.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="642.6" y1="378.0" x2="642.6" y2="396.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="4.2" y1="387.0" x2="8.4" y2="387.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="387.0" x2="638.4" y2="387.0" stroke-width="1.2" stroke-dasharray="2.1 2.1" stroke="#585858"/>
+<line x1="638.4" y1="387.0" x2="642.6" y2="387.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="378.0" x2="651.0" y2="396.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="378.0" x2="1205.4" y2="396.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="396.0" x2="4.2" y2="414.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0" y="410.0" fill="#f14c4c">AAsc</text>
+<text x="109.2 117.6 126.0 142.8 151.2 159.6 168.0 176.4 184.8" y="410.0" fill="#cccccc" opacity="0.6">Cap20°28&#39;</text>
+<text x="210.0 218.4 226.8 252.0 260.4 268.8 277.2 285.6" y="410.0" fill="#3b8eea">Sco3°35&#39;</text>
+<text x="361.2" y="410.0" fill="#cccccc" opacity="0.6">1</text>
+<text x="378.0 411.6 445.2" y="410.0" fill="#cccccc">|||</text>
+<text x="478.8 487.2" y="410.0" fill="#f14c4c" font-weight="bold">11</text>
+<line x1="642.6" y1="396.0" x2="642.6" y2="414.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="396.0" x2="651.0" y2="414.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="396.0" x2="1205.4" y2="414.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="414.0" x2="4.2" y2="432.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6" y="428.0" fill="#3b8eea">IIC</text>
+<text x="109.2 117.6 126.0 142.8 151.2 159.6 168.0 176.4 184.8" y="428.0" fill="#cccccc" opacity="0.6">Tau26°27&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="428.0" fill="#23d18b">Aqu15°54&#39;</text>
+<text x="369.6" y="428.0" fill="#3b8eea" font-weight="bold">2</text>
+<text x="378.0" y="428.0" fill="#cccccc">|</text>
+<text x="403.2" y="428.0" fill="#cccccc" opacity="0.6">5</text>
+<text x="411.6 445.2" y="428.0" fill="#cccccc">||</text>
+<line x1="642.6" y1="414.0" x2="642.6" y2="432.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="414.0" x2="651.0" y2="432.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="414.0" x2="1205.4" y2="432.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="432.0" x2="4.2" y2="450.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6 42.0" y="446.0" fill="#23d18b">DDsc</text>
+<text x="109.2 117.6 126.0 142.8 151.2 159.6 168.0 176.4 184.8" y="446.0" fill="#cccccc" opacity="0.6">Can20°28&#39;</text>
+<text x="210.0 218.4 226.8 252.0 260.4 268.8 277.2 285.6" y="446.0" fill="#f5f543">Tau3°35&#39;</text>
+<text x="378.0" y="446.0" fill="#cccccc">|</text>
+<text x="403.2" y="446.0" fill="#23d18b" font-weight="bold">5</text>
+<text x="411.6" y="446.0" fill="#cccccc">|</text>
+<text x="428.4" y="446.0" fill="#cccccc" opacity="0.6">7</text>
+<text x="445.2" y="446.0" fill="#cccccc">|</text>
+<line x1="642.6" y1="432.0" x2="642.6" y2="450.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="432.0" x2="651.0" y2="450.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="432.0" x2="1205.4" y2="450.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="450.0" x2="4.2" y2="468.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 25.2 33.6" y="464.0" fill="#f5f543" font-weight="bold">MMC</text>
+<text x="109.2 117.6 126.0 142.8 151.2 159.6 168.0 176.4 184.8" y="464.0" fill="#cccccc" font-weight="bold" opacity="0.6">Sco26°27&#39;</text>
+<text x="210.0 218.4 226.8 243.6 252.0 260.4 268.8 277.2 285.6" y="464.0" fill="#f14c4c" font-weight="bold">Leo15°54&#39;</text>
+<text x="378.0 411.6" y="464.0" fill="#cccccc" font-weight="bold">||</text>
+<text x="436.8" y="464.0" fill="#f5f543" font-weight="bold">8</text>
+<text x="445.2" y="464.0" fill="#cccccc" font-weight="bold">|</text>
+<text x="478.8 487.2" y="464.0" fill="#cccccc" font-weight="bold" opacity="0.6">11</text>
+<line x1="642.6" y1="450.0" x2="642.6" y2="468.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="450.0" x2="651.0" y2="468.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="450.0" x2="1205.4" y2="468.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="468.0" x2="4.2" y2="486.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="642.6" y1="468.0" x2="642.6" y2="486.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="468.0" x2="651.0" y2="486.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="1205.4" y1="468.0" x2="1205.4" y2="486.0" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="4.2" y1="486.0" x2="4.2" y2="504.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="642.6" y1="486.0" x2="642.6" y2="504.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="486.0" x2="651.0" y2="504.0" stroke-width="1.2" stroke="#23d18b"/>
+<text x="655.2 663.6 672.0 680.4 705.6 714.0 730.8 739.2 756.0 764.4" y="500.0" fill="#cccccc" opacity="0.6">/ura10of54</text>
+<line x1="1205.4" y1="486.0" x2="1205.4" y2="504.0" stroke-width="1.2" stroke="#23d18b"/>
+<path d="M8.4 513.0 L4.2 513.0 L4.2 504.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<path d="M638.4 513.0 L642.6 513.0 L642.6 504.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="513.0" x2="562.8" y2="513.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="630.0" y1="513.0" x2="638.4" y2="513.0" stroke-width="1.2" stroke="#585858"/>
+<text x="562.8 571.2 588.0 596.4 613.2 621.6" y="518.0" fill="#585858">17of17</text>
+<path d="M655.2 513.0 L651.0 513.0 L651.0 504.0" fill="none" stroke-width="1.2" stroke="#23d18b"/>
+<path d="M1201.2 513.0 L1205.4 513.0 L1205.4 504.0" fill="none" stroke-width="1.2" stroke="#23d18b"/>
+<line x1="655.2" y1="513.0" x2="1201.2" y2="513.0" stroke-width="1.2" stroke="#23d18b"/>
+<path d="M8.4 531.0 L4.2 531.0 L4.2 540.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="531.0" x2="16.8" y2="531.0" stroke-width="1.2" stroke="#585858"/>
+<text x="16.8 25.2 33.6" y="536.0" fill="#23d18b">[4]</text>
+<text x="50.4 58.8 67.2 75.6 84.0 92.4 100.8" y="536.0" fill="#d0d0d0">Aspects</text>
+<text x="117.6 134.4 151.2 159.6 176.4" y="536.0" fill="#23d18b">-②in①</text>
+<line x1="193.2" y1="531.0" x2="621.6" y2="531.0" stroke-width="1.2" stroke="#585858"/>
+<text x="621.6" y="536.0" fill="#23d18b" font-weight="bold">✻</text>
+<path d="M638.4 531.0 L642.6 531.0 L642.6 540.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<path d="M655.2 531.0 L651.0 531.0 L651.0 540.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="630.0" y1="531.0" x2="638.4" y2="531.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="655.2" y1="531.0" x2="663.6" y2="531.0" stroke-width="1.2" stroke="#585858"/>
+<text x="663.6 672.0 680.4" y="536.0" fill="#d0d0d0">Log</text>
+<path d="M1201.2 531.0 L1205.4 531.0 L1205.4 540.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="688.8" y1="531.0" x2="1201.2" y2="531.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="4.2" y1="540.0" x2="4.2" y2="558.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4" y="554.0" fill="#3b8eea">☽</text>
+<text x="25.2 42.0" y="554.0" fill="#f14c4c">□A</text>
+<text x="58.8 67.2 75.6 84.0 92.4 100.8 109.2 117.6" y="554.0" fill="#cccccc">(0°27&#39;A)</text>
+<text x="134.4" y="554.0" fill="#23d18b">☿</text>
+<text x="151.2" y="554.0" fill="#23d18b">△</text>
+<text x="168.0" y="554.0" fill="#f14c4c">☉</text>
+<text x="184.8 193.2 201.6 210.0 218.4 226.8 235.2 243.6" y="554.0" fill="#cccccc">(0°24&#39;A)</text>
+<text x="260.4" y="554.0" fill="#f5f543">M</text>
+<text x="277.2" y="554.0" fill="#f5f543">☌</text>
+<text x="294.0" y="554.0" fill="#3b8eea">☽</text>
+<text x="310.8 319.2 327.6 336.0 344.4 352.8 361.2 369.6" y="554.0" fill="#cccccc">(4°07&#39;A)</text>
+<text x="386.4" y="554.0" fill="#3b8eea">♇</text>
+<text x="403.2" y="554.0" fill="#f5f543">☌</text>
+<text x="420.0" y="554.0" fill="#3b8eea">♇</text>
+<text x="436.8 445.2 453.6 462.0 470.4 478.8 487.2 495.6" y="554.0" fill="#cccccc">(0°04&#39;S)</text>
+<text x="512.4" y="554.0" fill="#23d18b">♀</text>
+<text x="529.2 546.0" y="554.0" fill="#f14c4c">□♃</text>
+<text x="562.8 571.2 579.6 588.0 596.4 604.8 613.2 621.6" y="554.0" fill="#cccccc">(1°48&#39;S)</text>
+<line x1="642.6" y1="540.0" x2="642.6" y2="558.0" stroke-width="2.4" stroke="#585858"/>
+<line x1="651.0" y1="540.0" x2="651.0" y2="558.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="1205.4" y1="540.0" x2="1205.4" y2="558.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="4.2" y1="558.0" x2="4.2" y2="576.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4" y="572.0" fill="#3b8eea" font-weight="bold">☽</text>
+<text x="25.2" y="572.0" fill="#23d18b" font-weight="bold">△</text>
+<text x="42.0" y="572.0" fill="#f14c4c" font-weight="bold">☉</text>
+<text x="58.8 67.2 75.6 84.0 92.4 100.8 109.2 117.6" y="572.0" fill="#23d18b" font-weight="bold">(0°00&#39;A)</text>
+<text x="134.4" y="572.0" fill="#f5f543">M</text>
+<text x="151.2" y="572.0" fill="#f5f543">☌</text>
+<text x="168.0" y="572.0" fill="#f14c4c">☉</text>
+<text x="184.8 193.2 201.6 210.0 218.4 226.8 235.2 243.6" y="572.0" fill="#cccccc">(4°07&#39;A)</text>
+<text x="260.4" y="572.0" fill="#f14c4c">A</text>
+<text x="277.2" y="572.0" fill="#f14c4c">□</text>
+<text x="294.0" y="572.0" fill="#23d18b">☿</text>
+<text x="310.8 319.2 327.6 336.0 344.4 352.8 361.2 369.6" y="572.0" fill="#cccccc">(1°31&#39;A)</text>
+<text x="386.4" y="572.0" fill="#3b8eea">♆</text>
+<text x="403.2 420.0" y="572.0" fill="#f14c4c">□♂</text>
+<text x="436.8 445.2 453.6 462.0 470.4 478.8 487.2 495.6" y="572.0" fill="#cccccc">(0°42&#39;S)</text>
+<text x="512.4" y="572.0" fill="#f5f543">♄</text>
+<text x="529.2" y="572.0" fill="#3b8eea">☍</text>
+<text x="546.0" y="572.0" fill="#23d18b">♀</text>
+<text x="562.8 571.2 579.6 588.0 596.4 604.8 613.2 621.6" y="572.0" fill="#cccccc">(2°05&#39;S)</text>
+<line x1="642.6" y1="558.0" x2="642.6" y2="576.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="558.0" x2="651.0" y2="576.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="1205.4" y1="558.0" x2="1205.4" y2="576.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="4.2" y1="576.0" x2="4.2" y2="594.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4" y="590.0" fill="#3b8eea">☽</text>
+<text x="25.2" y="590.0" fill="#23d18b">△</text>
+<text x="42.0" y="590.0" fill="#3b8eea">☽</text>
+<text x="58.8 67.2 75.6 84.0 92.4 100.8 109.2 117.6" y="590.0" fill="#cccccc">(0°00&#39;A)</text>
+<text x="134.4" y="590.0" fill="#f14c4c">A</text>
+<text x="151.2" y="590.0" fill="#f14c4c">□</text>
+<text x="168.0" y="590.0" fill="#3b8eea">♇</text>
+<text x="184.8 193.2 201.6 210.0 218.4 226.8 235.2 243.6" y="590.0" fill="#cccccc">(0°19&#39;A)</text>
+<text x="260.4" y="590.0" fill="#f14c4c">♃</text>
+<text x="277.2" y="590.0" fill="#f14c4c">□</text>
+<text x="294.0" y="590.0" fill="#f5f543">M</text>
+<text x="310.8 319.2 327.6 336.0 344.4 352.8 361.2 369.6" y="590.0" fill="#cccccc">(0°30&#39;A)</text>
+<text x="386.4" y="590.0" fill="#3b8eea">♇</text>
+<text x="403.2" y="590.0" fill="#3b8eea">☍</text>
+<text x="420.0" y="590.0" fill="#23d18b">☿</text>
+<text x="436.8 445.2 453.6 462.0 470.4 478.8 487.2 495.6" y="590.0" fill="#cccccc">(1°07&#39;A)</text>
+<text x="512.4" y="590.0" fill="#f14c4c">A</text>
+<text x="529.2" y="590.0" fill="#23d18b">△</text>
+<text x="546.0" y="590.0" fill="#f14c4c">♂</text>
+<text x="562.8 571.2 579.6 588.0 596.4 604.8 613.2 621.6" y="590.0" fill="#cccccc">(2°40&#39;S)</text>
+<line x1="642.6" y1="576.0" x2="642.6" y2="594.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="576.0" x2="651.0" y2="594.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="1205.4" y1="576.0" x2="1205.4" y2="594.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="4.2" y1="594.0" x2="4.2" y2="612.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4" y="608.0" fill="#f14c4c">☉</text>
+<text x="25.2" y="608.0" fill="#f5f543">☌</text>
+<text x="42.0" y="608.0" fill="#11a8cd">⚸</text>
+<text x="58.8 67.2 75.6 84.0 92.4 100.8 109.2 117.6" y="608.0" fill="#cccccc">(0°53&#39;S)</text>
+<text x="134.4" y="608.0" fill="#23d18b">☿</text>
+<text x="151.2" y="608.0" fill="#23d18b">△</text>
+<text x="168.0" y="608.0" fill="#3b8eea">☽</text>
+<text x="184.8 193.2 201.6 210.0 218.4 226.8 235.2 243.6" y="608.0" fill="#cccccc">(0°24&#39;A)</text>
+<text x="260.4" y="608.0" fill="#f14c4c">☉</text>
+<text x="277.2" y="608.0" fill="#3b8eea">☍</text>
+<text x="294.0" y="608.0" fill="#f14c4c">♂</text>
+<text x="310.8 319.2 327.6 336.0 344.4 352.8 361.2 369.6" y="608.0" fill="#cccccc">(3°42&#39;A)</text>
+<text x="386.4" y="608.0" fill="#f5f543">M</text>
+<text x="403.2" y="608.0" fill="#23d18b">△</text>
+<text x="420.0" y="608.0" fill="#f5f543">♄</text>
+<text x="436.8 445.2 453.6 462.0 470.4 478.8 487.2 495.6" y="608.0" fill="#cccccc">(1°23&#39;S)</text>
+<text x="512.4" y="608.0" fill="#3b8eea">☽</text>
+<text x="529.2" y="608.0" fill="#f5f543">☌</text>
+<text x="546.0" y="608.0" fill="#f5f543">♄</text>
+<text x="562.8 571.2 579.6 588.0 596.4 604.8 613.2 621.6" y="608.0" fill="#cccccc">(5°31&#39;S)</text>
+<line x1="642.6" y1="594.0" x2="642.6" y2="612.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="651.0" y1="594.0" x2="651.0" y2="612.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="1205.4" y1="594.0" x2="1205.4" y2="612.0" stroke-width="1.2" stroke="#585858"/>
+<path d="M8.4 621.0 L4.2 621.0 L4.2 612.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<path d="M638.4 621.0 L642.6 621.0 L642.6 612.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<path d="M655.2 621.0 L651.0 621.0 L651.0 612.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<path d="M1201.2 621.0 L1205.4 621.0 L1205.4 612.0" fill="none" stroke-width="1.2" stroke="#585858"/>
+<line x1="8.4" y1="621.0" x2="638.4" y2="621.0" stroke-width="1.2" stroke="#585858"/>
+<line x1="655.2" y1="621.0" x2="1201.2" y2="621.0" stroke-width="1.2" stroke="#585858"/>
+<text x="8.4 16.8 25.2 33.6 50.4 58.8 67.2 75.6 84.0 92.4 109.2 117.6 126.0 142.8 159.6 168.0 176.4 184.8 193.2 210.0 226.8 243.6 260.4 268.8 277.2 285.6 294.0 302.4 310.8 327.6 344.4 361.2 369.6 378.0 386.4 394.8 403.2 420.0 428.4 436.8 453.6 470.4 478.8 487.2 495.6 504.0 520.8 537.6 554.4 571.2 588.0 604.8 621.6 638.4 655.2 663.6 672.0 680.4 697.2 705.6 722.4 730.8 739.2 747.6 756.0 764.4 772.8 781.2 798.0 806.4 814.8 823.2 831.6" y="644.0" fill="#2472c8">Moonphase:p/P|Copy:,y|Filter:/|Focus:1-4|Step:yowdhms|BacktoAspects:&lt;esc&gt;</text>
+</g>
+</svg>

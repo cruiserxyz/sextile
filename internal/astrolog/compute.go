@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
+	"slices"
 
 	"github.com/cruiserxyz/sextile/internal/astrologstyle"
 	"github.com/cruiserxyz/sextile/internal/payload"
@@ -31,7 +33,7 @@ func ComputeChart(ctx context.Context, spec recipe.ChartSpec) (payload.RawOutput
 		// depend on it, so the chart is cast without asking for the list.
 		return ComputeChartPositionsOnly(ctx, spec)
 	}
-	plan, err := Compile(spec, recipe.Positions{})
+	plan, err := CompileAt(spec, recipe.Positions{}, ClockOf(ctx))
 	if err != nil {
 		return payload.RawOutput{}, fmt.Errorf("astrolog: ComputeChart: %w", err)
 	}
@@ -54,7 +56,7 @@ func ComputeChart(ctx context.Context, spec recipe.ChartSpec) (payload.RawOutput
 // and toggle semantics are identical); only the Run vs RunPositionsOnly choice
 // differs.
 func ComputeChartPositionsOnly(ctx context.Context, spec recipe.ChartSpec) (payload.RawOutput, error) {
-	plan, err := Compile(spec, recipe.Positions{})
+	plan, err := CompileAt(spec, recipe.Positions{}, ClockOf(ctx))
 	if err != nil {
 		return payload.RawOutput{}, fmt.Errorf("astrolog: ComputeChartPositionsOnly: %w", err)
 	}
@@ -68,54 +70,95 @@ func ComputeChartPositionsOnly(ctx context.Context, spec recipe.ChartSpec) (payl
 	return RunPositionsOnly(ctx, call)
 }
 
-// rawReportDegreeSwitch is `-k0`: the degree character without colour.
-const rawReportDegreeSwitch = "-k0"
+// rawReportColourSwitch is `-k`: Astrolog's colours and its degree
+// character, the switch the chart call passes.
+const rawReportColourSwitch = "-k"
 
 // ComputeRawReport runs one typed RawReport projection and returns Astrolog's
-// stdout, together with the command it executed. It deliberately
-// bypasses Run/RunPositionsOnly: those paths add `-k` to extract body colors
-// and parse typed chart payloads, while Details needs Astrolog's own plain
-// text: `-k0` (the degree character, no colour) and reportText's one byte
-// translation are all that touch it.
+// stdout as a Report, its text and the same text in Astrolog's colours,
+// together with the command it executed. It deliberately bypasses
+// Run/RunPositionsOnly, which parse typed chart payloads: Details shows
+// Astrolog's own text, and astrologstyle.ReportOf is all that touches it.
 //
 // The command is returned on the failure path too whenever the spawn
 // happened; it is empty when the error came before any process started.
-func ComputeRawReport(ctx context.Context, spec recipe.ChartSpec, projection recipe.RawReport) (report string, command string, err error) {
-	plan, err := Compile(spec, projection)
+func ComputeRawReport(ctx context.Context, spec recipe.ChartSpec, projection recipe.RawReport) (report astrologstyle.Report, command string, err error) {
+	plan, err := CompileAt(spec, projection, ClockOf(ctx))
 	if err != nil {
-		return "", "", fmt.Errorf("astrolog: ComputeRawReport: %w", err)
+		return astrologstyle.Report{}, "", fmt.Errorf("astrolog: ComputeRawReport: %w", err)
 	}
 	inv := plan.Invocations[0]
 	if inv.Artifact != TextStdout || inv.Parser != ParseRawReport {
-		return "", "", fmt.Errorf("astrolog: ComputeRawReport: projection compiled to artifact=%d parser=%d", inv.Artifact, inv.Parser)
+		return astrologstyle.Report{}, "", fmt.Errorf("astrolog: ComputeRawReport: projection compiled to artifact=%d parser=%d", inv.Artifact, inv.Parser)
 	}
 	call, _, cleanup, err := stageCall(inv)
 	defer cleanup()
 	if err != nil {
-		return "", "", fmt.Errorf("astrolog: ComputeRawReport: %w", err)
+		return astrologstyle.Report{}, "", fmt.Errorf("astrolog: ComputeRawReport: %w", err)
 	}
 	if err := validateArgv(call.argv); err != nil {
-		return "", "", fmt.Errorf("astrolog: ComputeRawReport: %w", err)
+		return astrologstyle.Report{}, "", fmt.Errorf("astrolog: ComputeRawReport: %w", err)
 	}
-	// The same degree character the chart call prints (`-k` without colour):
-	// every orb reads a0°04', never 0:04'. The one byte translation is
-	// reportText's (the specification C8).
-	call, err = call.with(rawReportDegreeSwitch)
+	// The same colours and degree character the chart call prints: every
+	// orb reads a0°04', never 0:04'. The one byte translation is ReportOf's
+	// (the specification C8).
+	call, err = call.with(rawReportColourSwitch)
 	if err != nil {
-		return "", "", fmt.Errorf("astrolog: ComputeRawReport: %w", err)
+		return astrologstyle.Report{}, "", fmt.Errorf("astrolog: ComputeRawReport: %w", err)
 	}
 	out, command, err := spawn(ctx, call)
 	if err != nil {
-		return "", command, fmt.Errorf("astrolog: ComputeRawReport: %w (output: %.400s)", err, out)
+		return astrologstyle.Report{}, command, fmt.Errorf("astrolog: ComputeRawReport: %w (output: %.400s)", err, out)
 	}
-	return reportText(out), command, nil
+	if spec.Pair != nil {
+		cross, err := parseCrossAspects(out, spec.Registry, spec.AspectRegistry)
+		if err == nil {
+			err = pairRowsInSets(ctx, spec, out, cross)
+		}
+		if err != nil {
+			return astrologstyle.Report{}, command, fmt.Errorf("astrolog: ComputeRawReport: %w", err)
+		}
+	}
+	return astrologstyle.ReportOf(out), command, nil
+}
+
+// pairPrintedRow is every aspect row Astrolog prints in a cross list,
+// whatever its sign tags and power: a numbered line with "with" and an orb (a
+// chart's place line has no orb).
+var pairPrintedRow = regexp.MustCompile(`(?m)^\s*\d+:.*\swith\s.*-\s+orb:`)
+
+// pairRowsInSets refuses a pair's answer (out, read as rows) when Astrolog
+// printed a row the pair's hook (pairExpression) never lets through: one
+// the parser could not read (a negative power), one with a body the registry
+// cannot name (two names that cut alike), or one with the first chart's body
+// outside the first set or the second's outside the second. Every other part of the answer (the totals, the
+// counts by aspect and body) follows from its rows, so an answer that
+// passes is the one the hook gives. Earth resolves, as number 0. A spec with
+// no pair has nothing to check.
+func pairRowsInSets(ctx context.Context, spec recipe.ChartSpec, out string, rows []aspect.CrossAspect) error {
+	if spec.Pair == nil {
+		return nil
+	}
+	if printed := len(pairPrintedRow.FindAllString(astrologstyle.StripSGR(out), -1)); printed != len(rows) {
+		return refuseSuspect(ctx, needSwitchable, fmt.Errorf("astrolog: a pair's answer prints %d rows and reads %d", printed, len(rows)))
+	}
+	sets := *spec.Pair
+	outside := func(o aspect.Object, set []int) bool {
+		return o.Name == "" || !slices.Contains(set, o.Number)
+	}
+	for _, r := range rows {
+		if outside(r.PrimaryObject, sets.First) || outside(r.SecondaryObject, sets.Second) {
+			return refuseSuspect(ctx, needSwitchable, fmt.Errorf("astrolog: a pair's row outside its chosen bodies: %s with %s", r.PrimaryObject.Name, r.SecondaryObject.Name))
+		}
+	}
+	return nil
 }
 
 // ComputeChartProbe is ComputeChartPositionsOnly for the availability question:
 // the missing-ephemeris lines come back as file names instead of refusing the
 // result (RunPositionsProbing).
 func ComputeChartProbe(ctx context.Context, spec recipe.ChartSpec) (payload.RawOutput, error) {
-	plan, err := Compile(spec, recipe.Positions{})
+	plan, err := CompileAt(spec, recipe.Positions{}, ClockOf(ctx))
 	if err != nil {
 		return payload.RawOutput{}, fmt.Errorf("astrolog: ComputeChartProbe: %w", err)
 	}
@@ -141,7 +184,7 @@ func ComputeCrossAspects(ctx context.Context, spec recipe.ChartSpec) (payload.Cr
 	if err := requireReadableAspects(spec.AspectRegistry); err != nil {
 		return payload.CrossAspectOutput{}, fmt.Errorf("astrolog: ComputeCrossAspects: %w", err)
 	}
-	plan, err := Compile(spec, recipe.Aspects{})
+	plan, err := CompileAt(spec, recipe.Aspects{}, ClockOf(ctx))
 	if err != nil {
 		return payload.CrossAspectOutput{}, fmt.Errorf("astrolog: ComputeCrossAspects: %w", err)
 	}
@@ -217,6 +260,9 @@ func ComputeCrossAspects(ctx context.Context, spec recipe.ChartSpec) (payload.Cr
 	if err != nil {
 		return payload.CrossAspectOutput{Commands: commands}, fmt.Errorf("astrolog: ComputeCrossAspects: %w", err)
 	}
+	if err := pairRowsInSets(ctx, spec, out, cross); err != nil {
+		return payload.CrossAspectOutput{Commands: commands}, fmt.Errorf("astrolog: ComputeCrossAspects: %w", err)
+	}
 	if err := checkCrossAspectSanity(out); err != nil {
 		return payload.CrossAspectOutput{Commands: commands}, fmt.Errorf("astrolog: ComputeCrossAspects: %w (output: %.400s)", err, out)
 	}
@@ -224,7 +270,8 @@ func ComputeCrossAspects(ctx context.Context, spec recipe.ChartSpec) (payload.Cr
 	if err != nil {
 		return payload.CrossAspectOutput{Commands: commands}, fmt.Errorf("astrolog: ComputeCrossAspects: %w", err)
 	}
-	return payload.CrossAspectOutput{Aspects: cross, AspectStyles: mapCrossAspectStyles(rows, spec.Registry, spec.AspectRegistry), Report: reportText(out), Commands: commands}, nil
+	listed := astrologstyle.ReportOf(out)
+	return payload.CrossAspectOutput{Aspects: cross, AspectStyles: mapCrossAspectStyles(rows, spec.Registry, spec.AspectRegistry), Report: listed.Text, Colour: listed.Colour, Commands: commands, Command: command}, nil
 }
 
 // formatLon emits astrolog's "<deg>:<arcmin><E|W>" form. Atlas convention

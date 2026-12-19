@@ -3,7 +3,6 @@ package astrolog
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -112,8 +111,7 @@ func TestObjectNumbersComeFromTheRegistry(t *testing.T) {
 }
 
 // A host with colour on is a valid host, and this parse is column-based, so an
-// SGR escape at the start of the line shifts every field. Found by the
-// independent cross-family reviewer reading the producer's own source: the
+// SGR escape at the start of the line shifts every field: the
 // object list emits a colour change before each number whenever `=k` is set.
 //
 //	astrolog -k -R1 -HO > testdata/ho-ansi.txt
@@ -224,9 +222,7 @@ func TestObjectRegistryReadIsUnrestricted(t *testing.T) {
 // fixture and the installed Astrolog shows up here rather than in the
 // operator's modal. Skipped when astrolog is not on PATH.
 func TestObjectRegistryAgainstLiveAstrolog(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary registry test")
-	}
+	needAstrolog(t)
 	live, err := ObjectRegistry(context.Background())
 	if err != nil {
 		t.Fatalf("ObjectRegistry: %v", err)

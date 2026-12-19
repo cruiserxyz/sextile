@@ -2,7 +2,6 @@ package keys
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -33,10 +32,7 @@ func RenderBar(c Context, width int) string {
 	// operator cannot see anywhere else, and unlike a leader or a copy receipt
 	// it does not expire. The bar drops unpinned entries to make room for it.
 	avail := width - 1
-	tail := "…"
-	if cfg.UseASCII() {
-		tail = "..."
-	}
+	tail := term.CutMark(cfg)
 	if indicator != "" {
 		// A transient message (a copy receipt, a notice) shows whole, in the notice colour, the one colour for what is on
 		// its way or about to expire; the bar yields, its unpinned entries
@@ -74,15 +70,14 @@ func RenderBar(c Context, width int) string {
 // BarSep joins the bar's pairs.
 const BarSep = " | "
 
-// BarLine is the bar's text for this width of the context's entries; barLine
-// is the same for entries already resolved.
-func BarLine(c Context, width int) string { return barLine(width, BarEntries(c), c.Style) }
-
 // barLine is the bar's text for this width: every bar entry if they fit,
 // otherwise the longest run of unpinned entries from the start of the table
 // that fits beside the kept and the pinned ones and the `…`.
 func barLine(width int, entries []BindingEntry, cfg term.Style) string {
-	return fitLine(width, entries, cfg, func(e BindingEntry) string { return e.Word + ": " + FooterKey(e.BarKey) }, BarSep)
+	restore := term.SGROf(lipgloss.NewStyle().Foreground(term.FooterColour))
+	return fitLine(width, entries, cfg, func(e BindingEntry) string {
+		return e.Word + ": " + term.KeyTextIn(FooterKey(e.BarKey), cfg, restore)
+	}, BarSep)
 }
 
 // fitLine is barLine's one mechanism, with the spelling of an entry and the
@@ -99,18 +94,22 @@ func fitLine(width int, entries []BindingEntry, cfg term.Style, spell func(Bindi
 			}
 		}
 	}
-	more := "…"
-	if cfg.UseASCII() {
-		more = "..."
-	}
+	more := term.CutMark(cfg)
 	// The plain entries give way from the end of the table first; the kept ones
-	// only when no plain entry is left. The `…` stands before the pinned ones.
-	line := func(keep int, kept bool) string {
+	// only when no plain entry is left; the pinned ones last, whole and from
+	// the start, so the last pinned entry (Settings, on a screen with no city)
+	// is the one that stays. The `…` stands before the pinned ones.
+	line := func(keep int, kept bool, skipPinned int) string {
 		parts := make([]string, 0, len(bar)+1)
-		seen, dropped, marked := 0, false, false
+		seen, pinned, dropped, marked := 0, 0, false, false
 		for _, e := range bar {
 			switch {
 			case e.Pinned:
+				pinned++
+				if pinned <= skipPinned {
+					dropped = true
+					continue
+				}
 				if dropped && !marked {
 					parts = append(parts, more)
 					marked = true
@@ -137,10 +136,32 @@ func fitLine(width int, entries []BindingEntry, cfg term.Style, spell func(Bindi
 	var out string
 	for _, kept := range []bool{true, false} {
 		for keep := unpinned; keep >= 0; keep-- {
-			out = line(keep, kept)
+			out = line(keep, kept, 0)
 			if ansi.StringWidth(out) <= width {
 				return out
 			}
+		}
+	}
+	pinned := 0
+	for _, e := range bar {
+		if e.Pinned {
+			pinned++
+		}
+	}
+	for skip := 1; skip < pinned; skip++ {
+		out = line(0, false, skip)
+		if ansi.StringWidth(out) <= width {
+			return out
+		}
+	}
+	// The last pinned entry alone, without the `…`, when the mark beside it
+	// does not fit.
+	for i := len(bar) - 1; i >= 0; i-- {
+		if bar[i].Pinned {
+			if last := spell(bar[i]); ansi.StringWidth(last) <= width {
+				return last
+			}
+			break
 		}
 	}
 	return out
@@ -218,22 +239,6 @@ const (
 
 var YankFlashStyle = YankFlashPlain
 
-// YankFlashText renders the copy confirmation in the configured treatment.
-func YankFlashText(chars int, cfg term.Style) string {
-	switch YankFlashStyle {
-	case YankFlashCounted:
-		return fmt.Sprintf("Copied %d chars", chars)
-	case YankFlashArrow:
-		arrow := "→"
-		if cfg.UseASCII() {
-			arrow = "->"
-		}
-		return arrow + " clipboard"
-	default:
-		return "Copied"
-	}
-}
-
 // IsErrorMark reports whether a footer indicator is the error mark.
 func IsErrorMark(indicator string) bool {
 	plain := ansi.Strip(indicator)
@@ -249,39 +254,33 @@ func ErrorMarkText(leader string, cfg term.Style) string {
 // ErrorMarkTextView is ErrorMarkText, saying the previous view is still
 // valid when kept is set.
 func ErrorMarkTextView(leader string, cfg term.Style, kept bool) string {
-	sep := "·"
-	if cfg.UseASCII() {
-		sep = "-"
-	}
-	rest := " see the Log " + sep + " "
+	rest := " see the Log · "
 	if kept {
-		rest = " that failed, the screen is as before " + sep + " "
+		rest = " that failed, the screen is as before · "
 	}
-	rest += leader + "L"
 	if !cfg.UseColor() {
-		return "!" + rest
+		return "!" + rest + leader + "L"
 	}
-	return lipgloss.NewStyle().Foreground(term.ErrorColour).Render("!") + term.KeyBarStyle.Render(rest)
+	return lipgloss.NewStyle().Foreground(term.ErrorColour).Render("!") + term.KeyBarStyle.Render(rest) + term.KeyText(leader+"L", cfg)
 }
 
 // menuSep joins the comma menu's entries.
 const menuSep = "  "
 
 // menuSpell is a menu entry key first: `o open`, and `esc` alone. The key is
-// bold in both looks; the word is not. With colours on both take the menu's
-// colour; the outer line carries none, so a style's reset cannot end it early.
+// bold; with colours on, key and word take the menu's neon (term.MenuColour); the outer line carries none, so a style's reset cannot
+// end it early.
 func menuSpell(cfg term.Style) func(BindingEntry) string {
-	key := lipgloss.NewStyle().Bold(true)
 	word := lipgloss.NewStyle()
+	spellKey := func(k string) string { return term.MenuKeyText(k, cfg) }
 	if cfg.UseColor() {
-		key = key.Foreground(term.FooterColour)
-		word = word.Foreground(term.FooterColour)
+		word = word.Foreground(term.MenuColour)
 	}
 	return func(e BindingEntry) string {
 		if e.Word == "" {
-			return key.Render(FooterKey(e.BarKey))
+			return spellKey(FooterKey(e.BarKey))
 		}
-		return key.Render(FooterKey(e.BarKey)) + " " + word.Render(e.Word)
+		return spellKey(FooterKey(e.BarKey)) + " " + word.Render(e.Word)
 	}
 }
 
@@ -292,17 +291,26 @@ func menuSpell(cfg term.Style) func(BindingEntry) string {
 // popup only the commands the popup offers are named, then the comma forms of
 // the Ctrl keys it binds.
 func menuEntries(typed string, lf LeaderFacts) []BindingEntry {
+	// a command the leader's map does not hold (a screen started without
+	// it) is not offered; with no map given (nil), every command is
+	bound := func(id BindingID) bool {
+		return lf.Bindings == nil || slices.ContainsFunc(lf.Bindings, func(b LeaderBinding) bool { return b.ID == id })
+	}
+	// a group is offered while one of its two-key rows is
+	groupBound := func(letter string) bool {
+		return slices.ContainsFunc(commands, func(c Command) bool { return c.Letter == letter && c.Then != "" && bound(c.ID) })
+	}
 	var out []BindingEntry
 	for _, cmd := range commands {
 		if lf.Limited && !slices.Contains(lf.Offered, cmd.ID) {
 			continue
 		}
 		switch {
-		case typed == "" && cmd.Then == "":
+		case typed == "" && cmd.Then == "" && bound(cmd.ID):
 			out = append(out, BindingEntry{Word: cmd.Word, BarKey: cmd.Letter, Bar: true})
-		case typed == "" && cmd.PrefixWord != "":
+		case typed == "" && cmd.PrefixWord != "" && groupBound(cmd.Letter):
 			out = append(out, BindingEntry{Word: cmd.PrefixWord, BarKey: cmd.Letter, Bar: true})
-		case typed != "" && cmd.Then != "" && cmd.Letter == typed:
+		case typed != "" && cmd.Then != "" && cmd.Letter == typed && bound(cmd.ID):
 			out = append(out, BindingEntry{Word: cmd.Word, BarKey: cmd.Then, Bar: true})
 		}
 	}
@@ -314,7 +322,7 @@ func menuEntries(typed string, lf LeaderFacts) []BindingEntry {
 	return append(out, BindingEntry{BarKey: "esc", Bar: true, Pinned: true})
 }
 
-// MenuLine is the bar while a leader waits: one line in the notice colour, key
+// MenuLine is the bar while a leader waits: one line in the menu's neon, key
 // first with no prefix, the table's one-key rows and `esc`; after the first key
 // of a two-key row, that row's second keys and `esc`. It is the resting bar's
 // own mechanism (fitLine): unpinned entries drop from the end, `…` stands where

@@ -58,6 +58,7 @@ func (c Cusps) Valid() bool {
 // The cusp degree itself belongs to the house it opens.
 //
 // derivation: house of a transiting body in the client's frame
+// derivation: house.of-body
 func (c Cusps) HouseFor(longitude float64) House {
 	if !c.Valid() {
 		return 0

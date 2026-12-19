@@ -14,17 +14,14 @@ import (
 // background across its full width, every cell keeping its own colour; with
 // colours off the cursor marker and reverse video. A panel that does not own
 // the keyboard keeps the bold and nothing else: no band, no reverse, no
-// marker (RowCursorBlurred). The timeline's nearest event is drawn the same
-// way. Selection never adds bold. Once
+// marker (RowCursorBlurred). Selection never adds bold. Once
 // a panel contains any selection, every row reserves one marker column so
 // toggling a row never changes table geometry, and a selected row's marker is
 // in the focus colour.
 const (
-	RowCursorUnicode    = "▶ "
-	RowCursorASCII      = "> "
-	RowSelectionUnicode = "●"
-	RowSelectionASCII   = "*"
-	RowMarkerBlank      = "  "
+	RowCursor      = "▶ "
+	RowSelection   = "●"
+	RowMarkerBlank = "  "
 )
 
 // RowPrefix is the row's marker columns. The cursor column exists only with
@@ -33,7 +30,7 @@ const (
 func RowPrefix(panelFocused, cursorRow, selected, selectionColumn bool, cfg term.Style) string {
 	prefix := ""
 	if !cfg.UseColor() && panelFocused {
-		prefix += CursorColumn(cursorRow, cfg)
+		prefix += CursorColumn(cursorRow)
 	}
 	if selectionColumn {
 		prefix += SelectionMarker(selected, cfg)
@@ -42,13 +39,13 @@ func RowPrefix(panelFocused, cursorRow, selected, selectionColumn bool, cfg term
 }
 
 // ChartRowPrefix is RowPrefix for the Chart panel, where a selected row's
-// marker is its numeral ①–⑥ (`1`–`6` in ASCII mode) in place of the selection
+// marker is its numeral ①–⑥ in place of the selection
 // ●, spelled by the caller as mark; an unselected row's (empty mark) cell stays blank (selected-charts-compare C14).
 // Bodies, the timeline and the console keep RowPrefix and its ●.
 func ChartRowPrefix(panelFocused, cursorRow bool, mark string, selectionColumn bool, cfg term.Style) string {
 	prefix := ""
 	if !cfg.UseColor() && panelFocused {
-		prefix += CursorColumn(cursorRow, cfg)
+		prefix += CursorColumn(cursorRow)
 	}
 	if selectionColumn {
 		prefix += numeralMarker(mark, cfg)
@@ -71,14 +68,11 @@ func numeralMarker(mark string, cfg term.Style) string {
 }
 
 // CursorColumn is the cursor marker, or the blank that keeps the column.
-func CursorColumn(cursorRow bool, cfg term.Style) string {
+func CursorColumn(cursorRow bool) string {
 	if !cursorRow {
 		return RowMarkerBlank
 	}
-	if cfg.UseASCII() {
-		return RowCursorASCII
-	}
-	return RowCursorUnicode
+	return RowCursor
 }
 
 // SelectionMarker is a selected row's marker, in the focus colour while
@@ -87,10 +81,7 @@ func SelectionMarker(selected bool, cfg term.Style) string {
 	if !selected {
 		return RowMarkerBlank
 	}
-	mark := RowSelectionUnicode
-	if cfg.UseASCII() {
-		mark = RowSelectionASCII
-	}
+	mark := RowSelection
 	if cfg.UseColor() {
 		mark = lipgloss.NewStyle().Foreground(cfg.FocusColour()).Render(mark)
 	}

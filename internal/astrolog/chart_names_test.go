@@ -230,7 +230,7 @@ func TestChartNamesSurviveAstrolog(t *testing.T) {
 	single := func(t *testing.T, name, place string) (string, string) {
 		t.Helper()
 		spec := castSpec(t, namedLocal(nameJD, name, place))
-		report, _, err := ComputeRawReport(ctx, spec, recipe.AspectsRawReport())
+		report, _, err := computeRawText(ctx, spec, recipe.AspectsRawReport())
 		if err != nil {
 			t.Fatalf("single %q/%q: %v", name, place, err)
 		}
@@ -243,7 +243,7 @@ func TestChartNamesSurviveAstrolog(t *testing.T) {
 			Secondary: namedLocal(nameJD+30, n2, p2),
 			Relation:  recipe.Synastry,
 		})
-		report, _, err := ComputeRawReport(ctx, spec, recipe.AspectsRawReport())
+		report, _, err := computeRawText(ctx, spec, recipe.AspectsRawReport())
 		if err != nil {
 			t.Fatalf("pair %q/%q: %v", n1, n2, err)
 		}
@@ -437,7 +437,7 @@ func TestLongLabelsNeverCrashAstrolog(t *testing.T) {
 			spec := castSpec(t, namedLocal(nameJD, label, place1))
 			// The raw reports Details shows (-v, -aa, -aa -RO).
 			for _, p := range []recipe.RawReport{recipe.ChartRawReport(), recipe.AspectsRawReport(), recipe.BodyRawReport(objSun)} {
-				report, _, err := ComputeRawReport(ctx, spec, p)
+				report, _, err := computeRawText(ctx, spec, p)
 				if err != nil {
 					t.Fatalf("%s %d %s: %v%s", kind, n, p.Label(), err, crashed(err))
 				}
@@ -449,16 +449,16 @@ func TestLongLabelsNeverCrashAstrolog(t *testing.T) {
 				t.Fatalf("%s %d chart compute: %v%s", kind, n, err, crashed(err))
 			}
 			checkHeader(t, "chart compute", kind, n, first, label, place1, strings.Split(out.AspectsReport, "\n"), 0, 1)
-			// Its positions call too (review round 3, N29): Raw is the positions
+			// Its positions call too: Raw is the positions
 			// stdout, then "\n---\n", then the aspects stdout.
 			positionsOut, _, found := strings.Cut(out.Raw, "\n---\n")
 			if !found {
 				t.Fatalf("%s %d chart compute: Raw holds no positions/aspects separator", kind, n)
 			}
-			checkHeader(t, "chart compute positions", kind, n, first, label, place1, strings.Split(reportText(positionsOut), "\n"), 0, 1)
+			checkHeader(t, "chart compute positions", kind, n, first, label, place1, strings.Split(reportTextOf(positionsOut), "\n"), 0, 1)
 			// A pair, through its staged files: each chart its OWN labels.
 			pairSpec := castSpec(t, recipe.Comparison{Primary: namedLocal(nameJD, label, place1), Secondary: namedLocal(nameJD+9, name2, place2), Relation: recipe.Synastry})
-			report, _, err := ComputeRawReport(ctx, pairSpec, recipe.AspectsRawReport())
+			report, _, err := computeRawText(ctx, pairSpec, recipe.AspectsRawReport())
 			if err != nil {
 				t.Fatalf("%s %d pair: %v%s", kind, n, err, crashed(err))
 			}
@@ -474,7 +474,7 @@ func TestLongLabelsNeverCrashAstrolog(t *testing.T) {
 		if len(name) != maxLabelBytes || len(place) != maxLabelBytes {
 			t.Fatalf("%s: fixture is %d and %d bytes", kind, len(name), len(place))
 		}
-		report, _, err := ComputeRawReport(ctx, castSpec(t, namedLocal(nameJD, name, place)), recipe.ChartRawReport())
+		report, _, err := computeRawText(ctx, castSpec(t, namedLocal(nameJD, name, place)), recipe.ChartRawReport())
 		if err != nil {
 			t.Fatalf("%s at the bounds: %v%s", kind, err, crashed(err))
 		}
@@ -689,7 +689,7 @@ func TestUnnamedChartsKeepTheOneLineHeader(t *testing.T) {
 		for _, src := range []recipe.Source{namedLocal(nameJD, "", ""), namedMoment("", "")} {
 			var report string
 			if _, local := src.(recipe.LocalMomentAtPlace); local {
-				r, _, err := ComputeRawReport(ctx, castSpec(t, src), recipe.AspectsRawReport())
+				r, _, err := computeRawText(ctx, castSpec(t, src), recipe.AspectsRawReport())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -706,7 +706,7 @@ func TestUnnamedChartsKeepTheOneLineHeader(t *testing.T) {
 			}
 		}
 		pair := castSpec(t, recipe.Comparison{Primary: namedLocal(nameJD, "", ""), Secondary: namedLocal(nameJD+3, "", ""), Relation: recipe.Synastry})
-		report, _, err := ComputeRawReport(ctx, pair, recipe.AspectsRawReport())
+		report, _, err := computeRawText(ctx, pair, recipe.AspectsRawReport())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -777,18 +777,6 @@ func TestWheelCarriesNoChartName(t *testing.T) {
 	for what, src := range sources {
 		spec := castSpec(t, src)
 		leak(t, what, compileOne(t, spec, wheel))
-		bundle, err := CompileBundle(spec, wheel)
-		if err != nil {
-			t.Fatalf("%s bundle: %v", what, err)
-		}
-		for _, plan := range bundle.Plans {
-			for _, inv := range plan.Invocations {
-				leak(t, what+" bundle", inv)
-			}
-		}
-		if !clean(bundle.NormalizedPrefix) {
-			t.Errorf("%s: the bundle prefix carries a label: %q", what, bundle.NormalizedPrefix)
-		}
 	}
 }
 
@@ -865,14 +853,14 @@ func TestNamedStagedFilesAreRemoved(t *testing.T) {
 		needAstrolog(t)
 		tmp := t.TempDir()
 		t.Setenv("TMPDIR", tmp)
-		if _, _, err := ComputeRawReport(context.Background(), spec, recipe.AspectsRawReport()); err != nil {
+		if _, _, err := computeRawText(context.Background(), spec, recipe.AspectsRawReport()); err != nil {
 			t.Fatal(err)
 		}
 		if left := leftovers(t, tmp); len(left) != 0 {
 			t.Errorf("a finished report left %v", left)
 		}
 		t.Setenv("PATH", t.TempDir()) // astrolog cannot start
-		_, _, _ = ComputeRawReport(context.Background(), spec, recipe.AspectsRawReport())
+		_, _, _ = computeRawText(context.Background(), spec, recipe.AspectsRawReport())
 		if left := leftovers(t, tmp); len(left) != 0 {
 			t.Errorf("a failed report left %v", left)
 		}
@@ -883,7 +871,7 @@ func TestNamedStagedFilesAreRemoved(t *testing.T) {
 		t.Setenv("TMPDIR", tmp)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		_, _, _ = ComputeRawReport(ctx, spec, recipe.AspectsRawReport())
+		_, _, _ = computeRawText(ctx, spec, recipe.AspectsRawReport())
 		_, _ = ComputeCrossAspects(ctx, spec)
 		if left := leftovers(t, tmp); len(left) != 0 {
 			t.Errorf("a canceled call left %v", left)
@@ -892,7 +880,7 @@ func TestNamedStagedFilesAreRemoved(t *testing.T) {
 		ctx2, cancel2 := context.WithTimeout(context.Background(), time.Millisecond)
 		defer cancel2()
 		for i := 0; i < 20; i++ {
-			_, _, _ = ComputeRawReport(ctx2, spec, recipe.AspectsRawReport())
+			_, _, _ = computeRawText(ctx2, spec, recipe.AspectsRawReport())
 		}
 		if left := leftovers(t, tmp); len(left) != 0 {
 			t.Errorf("a call canceled mid-run left %v", left)
@@ -1058,7 +1046,7 @@ func TestInvalidUTF8LabelIsSentEmpty(t *testing.T) {
 	})
 	t.Run("live: no 0xF8 byte becomes a degree sign", func(t *testing.T) {
 		needAstrolog(t)
-		report, _, err := ComputeRawReport(context.Background(), castSpec(t, namedLocal(nameJD, bad, "x")), recipe.AspectsRawReport())
+		report, _, err := computeRawText(context.Background(), castSpec(t, namedLocal(nameJD, bad, "x")), recipe.AspectsRawReport())
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -89,12 +88,9 @@ func TestMultiWheelRefusesEveryTextProjection(t *testing.T) {
 		if _, err := Compile(spec, p); err == nil {
 			t.Errorf("Compile accepted %s over a MultiWheel", p.Label())
 		}
-		if _, err := CompileBundle(spec, p); err == nil {
-			t.Errorf("CompileBundle accepted %s over a MultiWheel", p.Label())
-		}
 	}
-	if _, err := CompileBundle(spec, recipe.WheelImage{Render: recipe.DefaultWheelRender()}); err != nil {
-		t.Errorf("CompileBundle refused the wheel: %v", err)
+	if _, err := Compile(spec, recipe.WheelImage{Render: recipe.DefaultWheelRender()}); err != nil {
+		t.Errorf("Compile refused the wheel: %v", err)
 	}
 }
 
@@ -185,9 +181,7 @@ func TestStagingFailureLeavesNoFiles(t *testing.T) {
 // 4, 6 rings), and every staged file and the staging dir are gone afterwards.
 // Ring ORDER is not observable here; the operator confirms it on the image.
 func TestStagedMultiWheelRendersAPicture(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary multi-wheel test")
-	}
+	needAstrolog(t)
 	for _, n := range []int{3, 6} {
 		paths := recordStagedWrites(t)
 		data, err := RenderWheelImage(context.Background(), multiWheelSpec(t, n), recipe.DefaultWheelRender())
@@ -253,7 +247,7 @@ func TestTimelineSourceSwitch(t *testing.T) {
 // TestSaveArgvTitleIsNeverASwitch: a chart's title and place are text the
 // operator typed, and reach Astrolog as `-zi <title> <place>`. A title that
 // spells a switch — "-i", "-i2", "-r3", "-b" — must neither unlock nor trip the
-// runner's file-switch and ring-set rules (review round 2, item 2).
+// runner's file-switch and ring-set rules.
 func TestSaveArgvTitleIsNeverASwitch(t *testing.T) {
 	when := time.Date(1990, 6, 15, 14, 30, 0, 0, time.UTC)
 	for _, label := range []string{"-i", "-i2", "-r3", "-b", "-zi"} {

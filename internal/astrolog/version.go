@@ -40,7 +40,7 @@ func Version() (version, path string, err error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
-	out, _, serr := spawn(ctx, newExempt("version: -Hc prints the program banner with its version, no chart", "-Hc").bounded())
+	out, _, serr := spawn(ctx, newExempt("version: -Hc prints the program banner with its version, no chart", "-Hc").bounded().headInline())
 	if serr != nil {
 		// A killed, timed-out or non-zero run is not an answer, whatever it
 		// printed before it died.

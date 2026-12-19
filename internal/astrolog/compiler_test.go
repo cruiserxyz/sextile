@@ -286,47 +286,6 @@ func TestCompile_ValidationRejects(t *testing.T) {
 	}
 }
 
-// TestCompileBundle_PrefixSharing: all projections of one spec share an
-// identical compiled prefix, and the fingerprint is stable.
-func TestCompileBundle_PrefixSharing(t *testing.T) {
-	spec := hellenisticSpec(t)
-	bundle, err := CompileBundle(spec, recipe.Positions{}, recipe.Aspects{}, recipe.WheelImage{Render: recipe.DefaultWheelRender()})
-	if err != nil {
-		t.Fatalf("CompileBundle: %v", err)
-	}
-	if len(bundle.Plans) != 3 {
-		t.Fatalf("want 3 plans, got %d", len(bundle.Plans))
-	}
-	if bundle.PrefixFingerprint == "" {
-		t.Error("empty PrefixFingerprint")
-	}
-	for _, plan := range bundle.Plans {
-		a := plan.Invocations[0].Argv
-		if len(a) < len(bundle.NormalizedPrefix) {
-			t.Fatalf("plan %s shorter than shared prefix", plan.Projection)
-		}
-		if !reflect.DeepEqual(a[:len(bundle.NormalizedPrefix)], bundle.NormalizedPrefix) {
-			t.Errorf("plan %s does not start with the shared prefix\n got: %v\nprefix: %v", plan.Projection, a[:len(bundle.NormalizedPrefix)], bundle.NormalizedPrefix)
-		}
-	}
-	// CompileBundle ≡ Compile per projection.
-	for _, p := range []recipe.Projection{recipe.Positions{}, recipe.Aspects{}} {
-		single := argv(mustCompile(t, spec, p))
-		var found bool
-		for _, plan := range bundle.Plans {
-			if plan.Projection == p.Label() {
-				found = true
-				if !reflect.DeepEqual(plan.Invocations[0].Argv, single) {
-					t.Errorf("bundle plan %s != Compile output", p.Label())
-				}
-			}
-		}
-		if !found {
-			t.Errorf("bundle missing plan for %s", p.Label())
-		}
-	}
-}
-
 // TestCompile_RejectsZeroWheelRender: a degenerate WheelImage is rejected, not
 // silently compiled to a bare image selector.
 func TestCompile_RejectsZeroWheelRender(t *testing.T) {
@@ -336,13 +295,10 @@ func TestCompile_RejectsZeroWheelRender(t *testing.T) {
 }
 
 // TestCompile_RejectsNilProjection: a nil projection returns an error, not a
-// panic — the nil check must precede p.Validate() (review round-4 finding).
+// panic — the nil check must precede p.Validate().
 func TestCompile_RejectsNilProjection(t *testing.T) {
 	if _, err := Compile(hellenisticSpec(t), nil); err == nil {
 		t.Error("Compile must reject a nil projection")
-	}
-	if _, err := CompileBundle(hellenisticSpec(t), recipe.Positions{}, nil); err == nil {
-		t.Error("CompileBundle must reject a nil projection")
 	}
 }
 
@@ -420,18 +376,6 @@ func TestCompile_TransitToNatalLowersTextToRt(t *testing.T) {
 			t.Errorf("Synastry %s: argv[0] = %q, want -r0", proj.Label(), inv.Argv[0])
 		}
 	}
-	// The shared bundle prefix is relation-neutral (-r0): -rt is a projection
-	// lowering over a copy, so the fingerprint and I8 still hold.
-	bundle, err := CompileBundle(transit, recipe.Aspects{}, recipe.WheelImage{Render: recipe.DefaultWheelRender()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bundle.NormalizedPrefix[0] != "-r0" {
-		t.Errorf("bundle prefix[0] = %q, want -r0", bundle.NormalizedPrefix[0])
-	}
-	if bundle.Plans[0].Invocations[0].Argv[0] != "-rt" || bundle.Plans[1].Invocations[0].Argv[0] != "-r0" {
-		t.Errorf("bundle plans = %v / %v, want -rt aspects and -r0 wheel", bundle.Plans[0].Invocations[0].Argv[0], bundle.Plans[1].Invocations[0].Argv[0])
-	}
 }
 
 // TestValidate_RejectsUnknownRelation pins the closed Relation set.
@@ -485,6 +429,29 @@ func TestBodyReportArgvCarriesTheNumber(t *testing.T) {
 		tail := argv[len(argv)-2:]
 		if tail[0] != "-RO" || tail[1] != c.want {
 			t.Errorf("%s: argv tail = %v, want -RO %s", c.o.Name, tail, c.want)
+		}
+	}
+}
+
+// The objects a policy draws: an Explicit selection as it stands, otherwise the
+// host's default with Add and Remove applied, a body that is both added and
+// removed being removed.
+func TestDeltaSetResolvesWhatAPolicyDraws(t *testing.T) {
+	main := []int{1, 2, 3, 4, 5, 10, 16, 22}
+	av := Availability{Default: main}
+	for name, c := range map[string]struct {
+		o    recipe.ObjectPolicy
+		want []int
+	}{
+		"default":           {recipe.ObjectPolicy{Baseline: recipe.AstrologDefault}, main},
+		"add and remove":    {recipe.ObjectPolicy{Baseline: recipe.AstrologDefault, Add: recipe.NewObjectSet(11, 12), Remove: recipe.NewObjectSet(2, 22)}, []int{1, 3, 4, 5, 10, 11, 12, 16}},
+		"added and removed": {recipe.ObjectPolicy{Baseline: recipe.AstrologDefault, Add: recipe.NewObjectSet(3), Remove: recipe.NewObjectSet(3)}, []int{1, 2, 4, 5, 10, 16, 22}},
+		"explicit":          {recipe.ObjectPolicy{Baseline: recipe.Explicit, Selection: []int{2, 7}}, []int{2, 7}},
+		"explicit, none":    {recipe.ObjectPolicy{Baseline: recipe.Explicit}, nil},
+	} {
+		got := sortedMembers(deltaSet(c.o, av))
+		if !reflect.DeepEqual(got, c.want) && len(got)+len(c.want) > 0 {
+			t.Errorf("%s: deltaSet = %v, want %v", name, got, c.want)
 		}
 	}
 }

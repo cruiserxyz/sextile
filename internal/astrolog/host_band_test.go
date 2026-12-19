@@ -99,7 +99,7 @@ func linkedDataDir(t *testing.T, line string) string {
 // search, a year search, a transit and a return search, a single cast, a
 // compiled comparison, a TimelineCall of each source, a CycleCall (a planet,
 // the Node, Lilith), a SunPairCall, a chart file read, and a wheel picture.
-func hostProbes(t *testing.T) map[string]func() string {
+func hostProbes(t *testing.T) map[string]func(context.Context) string {
 	t.Helper()
 	at := []string{"-qj", "2451545.25", "-zl", "18:57E", "69:36N"}
 	every := []string{"-R0", "-R"}
@@ -110,21 +110,21 @@ func hostProbes(t *testing.T) map[string]func() string {
 	for n := 1; n <= 33; n++ {
 		cusps = append(cusps, strconv.Itoa(n))
 	}
-	raw := func(argv ...string) func() string {
-		return func() string {
-			out, _, err := spawn(context.Background(), newExempt("test: a host setting against the band", argv...))
+	raw := func(argv ...string) func(context.Context) string {
+		return func(ctx context.Context) string {
+			out, _, err := spawn(ctx, newExempt("test: a host setting against the band", argv...))
 			if err != nil {
 				return "error: " + err.Error()
 			}
 			return out
 		}
 	}
-	search := func(call BodyCall, err error) func() string {
-		return func() string {
+	search := func(call BodyCall, err error) func(context.Context) string {
+		return func(ctx context.Context) string {
 			if err != nil {
 				return "error: " + err.Error()
 			}
-			out, _, err := RunTimelineSearch(context.Background(), call)
+			out, _, err := RunTimelineSearch(ctx, call)
 			if err != nil {
 				return "error: " + err.Error()
 			}
@@ -137,7 +137,7 @@ func hostProbes(t *testing.T) map[string]func() string {
 	}
 	spec := fixtureSpec(t, fixTromso, recipe.Placidus, recipe.Tropical)
 	pair := fixtureSpec(t, recipe.Comparison{Primary: fixLondon, Secondary: fixTromso}, recipe.Placidus, recipe.Tropical)
-	probes := map[string]func() string{
+	probes := map[string]func(context.Context) string{
 		"listing": raw(append(append(append([]string(nil), at...), "-v", "-b0"), every...)...),
 		"aspects": raw(append(append([]string(nil), at...), "-aa")...),
 		"cusps":   raw(append(append(append([]string(nil), at...), "-a"), cusps...)...),
@@ -149,31 +149,31 @@ func hostProbes(t *testing.T) map[string]func() string {
 		"year":      raw("-z", "0", "-qy", "2000", "-dY", "1", "-R0", "-R", "2"),
 		"transits":  raw(append(append([]string(nil), at...), "-t", "6", "2000")...),
 		"returns":   raw(append(append([]string(nil), at...), "-tr", "6", "2000")...),
-		"cast": func() string {
-			out, err := ComputeChartPositionsOnly(context.Background(), spec)
+		"cast": func(ctx context.Context) string {
+			out, err := ComputeChartPositionsOnly(ctx, spec)
 			if err != nil {
 				return "error: " + err.Error()
 			}
-			out.Commands = nil
+			out.Commands, out.PositionsCommand = nil, ""
 			return withoutColour(fmt.Sprintf("%+v", out))
 		},
-		"comparison": func() string {
-			out, err := ComputeCrossAspects(context.Background(), pair)
+		"comparison": func(ctx context.Context) string {
+			out, err := ComputeCrossAspects(ctx, pair)
 			if err != nil {
 				return "error: " + err.Error()
 			}
-			out.Commands = nil
+			out.Commands, out.Command = nil, ""
 			return withoutColour(fmt.Sprintf("%+v", out))
 		},
-		"chart file": func() string {
-			cf, err := ResolveChartBytes(context.Background(), kepler, "Kepler.as")
+		"chart file": func(ctx context.Context) string {
+			cf, err := ResolveChartBytes(ctx, kepler, "Kepler.as")
 			if err != nil {
 				return "error: " + err.Error()
 			}
 			return fmt.Sprintf("%+v", cf)
 		},
-		"wheel": func() string {
-			svg, err := RenderWheelImage(context.Background(), spec, recipe.DefaultWheelRender())
+		"wheel": func(ctx context.Context) string {
+			svg, err := RenderWheelImage(ctx, spec, recipe.DefaultWheelRender())
 			if err != nil {
 				return "error: " + err.Error()
 			}
@@ -355,10 +355,10 @@ func TestEveryBandSwitchHasAHostSetting(t *testing.T) {
 func TestAHostSettingChangesNoCall(t *testing.T) {
 	needAstrolog(t)
 	probes := hostProbes(t)
-	useDataDir(t, linkedDataDir(t, ""))
+	stockCtx := withDataDir(context.Background(), linkedDataDir(t, ""))
 	stock := map[string]string{}
 	for name, probe := range probes {
-		stock[name] = probe()
+		stock[name] = probe(stockCtx)
 		if strings.HasPrefix(stock[name], "error: ") || len(stock[name]) < 100 {
 			t.Fatalf("%s on a stock installation: %.300s", name, stock[name])
 		}
@@ -366,7 +366,7 @@ func TestAHostSettingChangesNoCall(t *testing.T) {
 	band := hostBand
 	hostBand = nil
 	for name, probe := range probes {
-		if bare := probe(); bare != stock[name] {
+		if bare := probe(stockCtx); bare != stock[name] {
 			t.Errorf("%s: the band changes it on a stock installation: %.200s", name, firstDifference(bare, stock[name]))
 		}
 	}
@@ -375,9 +375,12 @@ func TestAHostSettingChangesNoCall(t *testing.T) {
 	cases = append(cases, allAtOnce(hostSettings, hostPictureSettings))
 	for _, line := range cases {
 		t.Run(strings.ReplaceAll(line, "\n", " ; "), func(t *testing.T) {
-			useDataDir(t, linkedDataDir(t, line))
+			// each setting in its own folder, side by side; the band stays
+			// as it is until every case has run
+			t.Parallel()
+			ctx := withDataDir(context.Background(), linkedDataDir(t, line))
 			for name, probe := range probes {
-				if got := probe(); got != stock[name] {
+				if got := probe(ctx); got != stock[name] {
 					t.Errorf("%s moved: %.200s", name, firstDifference(stock[name], got))
 				}
 			}
@@ -404,19 +407,20 @@ func TestAHostSettingChangesNoCallControl(t *testing.T) {
 	t.Cleanup(func() { hostBand = prev })
 	hostBand = nil
 	probes := hostProbes(t)
-	useDataDir(t, linkedDataDir(t, ""))
+	stockCtx := withDataDir(context.Background(), linkedDataDir(t, ""))
 	stock := map[string]string{}
 	for name, probe := range probes {
-		stock[name] = probe()
+		stock[name] = probe(stockCtx)
 	}
 	cases := append([]string(nil), hostSettings...)
 	cases = append(cases, allAtOnce(hostSettings))
 	for _, line := range cases {
 		t.Run(strings.ReplaceAll(line, "\n", " ; "), func(t *testing.T) {
-			useDataDir(t, linkedDataDir(t, line))
+			t.Parallel() // the band stays off until every case has run (the Cleanup above)
+			ctx := withDataDir(context.Background(), linkedDataDir(t, line))
 			moved := 0
 			for name, probe := range probes {
-				if probe() != stock[name] {
+				if probe(ctx) != stock[name] {
 					moved++
 				}
 			}
@@ -436,16 +440,64 @@ func TestAHostSettingChangesNoCallControl(t *testing.T) {
 func TestAHostPictureSettingChangesNoWheel(t *testing.T) {
 	needAstrolog(t)
 	wheel := hostProbes(t)["wheel"]
-	useDataDir(t, linkedDataDir(t, ""))
-	stock := wheel()
+	stock := wheel(withDataDir(context.Background(), linkedDataDir(t, "")))
 	if !strings.Contains(stock, "<svg") {
 		t.Fatalf("no wheel on a stock installation: %.300s", stock)
 	}
 	for _, line := range append(append([]string(nil), hostPictureSettings...), allAtOnce(hostPictureSettings)) {
 		t.Run(strings.ReplaceAll(line, "\n", " ; "), func(t *testing.T) {
-			useDataDir(t, linkedDataDir(t, line))
-			if got := wheel(); got != stock {
+			t.Parallel()
+			if got := wheel(withDataDir(context.Background(), linkedDataDir(t, line))); got != stock {
 				t.Errorf("the wheel moved (%d bytes, stock %d)", len(got), len(stock))
+			}
+		})
+	}
+}
+
+// A host astrolog.as that already turns the aspect list and the colour
+// on must not make the toggles `-aa` and `-k` turn them off.
+func TestHostThatTurnsTheAspectListAndColourOnChangesNothing(t *testing.T) {
+	needAstrolog(t)
+	ctx := context.Background()
+	cast := func(t *testing.T) (positions, aspects int) {
+		spec := fixtureSpec(t, fixLondon, recipe.Placidus, recipe.Tropical)
+		out, err := ComputeChart(ctx, spec)
+		if err != nil {
+			t.Fatalf("ComputeChart: %v", err)
+		}
+		return len(out.Positions), len(out.Aspects)
+	}
+	t.Run("control: raw Astrolog, host -aa, then -aa", func(t *testing.T) {
+		dir := astrodir.Reduced(t, nil, "-aa")
+		cmd := exec.Command("astrolog", "-qb", "3", "21", "2000", "6:00", "ST", "0:00E", "0:00E", "51:00N", "-aa")
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("astrolog: %v\n%s", err, out)
+		}
+		if !strings.Contains(string(out), "House cusp") {
+			t.Skip("the host's -aa did not turn the second -aa off; the case has no control")
+		}
+	})
+	var cleanP, cleanA int
+	t.Run("clean host", func(t *testing.T) {
+		astrodir.Reduced(t, nil)
+		cleanP, cleanA = cast(t)
+		if cleanA == 0 {
+			t.Fatal("the clean host gives no aspects, so the case proves nothing")
+		}
+	})
+	for name, lines := range map[string][]string{
+		"=aa":        {"=aa"},
+		"=k":         {"=k"},
+		"=aa and =k": {"=aa", "=k"},
+		"-aa -k":     {"-aa", "-k"},
+	} {
+		t.Run("host "+name, func(t *testing.T) {
+			astrodir.Reduced(t, nil, lines...)
+			p, a := cast(t)
+			if p != cleanP || a != cleanA {
+				t.Errorf("host %v: %d positions and %d aspects, the clean host gives %d and %d", lines, p, a, cleanP, cleanA)
 			}
 		})
 	}

@@ -1,0 +1,60 @@
+# Every place in internal/screen and internal/ui that draws faint text, writes "…", or declares a mark of package
+# drawn (TestEveryCueIsListed). A line: <package under internal/>.<name> <cue> <what it says there>.
+# drawn.<Kind>: the mark's kind, read back by the rules. faint and …: cues no rule reads, so each says what it is.
+
+# A panel waits, is old, or says why it has nothing: through drawn.
+screen.inPlaceOfRows drawn.Starting the start: no panel knows anything yet
+screen.inPlaceOfRows drawn.Waiting the panel's first answer is on its way
+screen.inPlaceOfRows drawn.Failed the chart could not be cast
+screen.bareReason drawn.Reason why a screen without charts has nothing to show
+screen.bodiesBox drawn.Old Bodies' rows are of another moment or question
+screen.aspectsBox drawn.Old Aspects' rows are of another moment or question
+screen.aspectsBox drawn.Reason an aspect's name keeps its list from being read
+screen.aspectsBox drawn.Failed the marked planets' list could not be had
+screen.detailsBox drawn.Old what Details shows is of another moment or question
+screen.detailsBox drawn.Failed the report could not be had
+ui/panel.RenderDetailsReport drawn.Old the report is of another moment or question
+
+# What the rules expect of each panel, held to what was declared.
+screen.panelSays drawn.Starting I11's reading
+screen.panelSays drawn.Waiting I11's reading
+screen.panelSays drawn.Reason I11's reading
+screen.panelSays drawn.Failed I11's reading
+screen.panelSays drawn.Old I11's reading
+screen.detailsSays drawn.Reason I11's reading, for Details
+screen.detailsSays drawn.Failed I11's reading, for Details
+screen.detailsSays drawn.Old I11's reading, for Details
+screen.marksBroken drawn.Old I11's reading of the titles
+
+# The marks themselves.
+ui/drawn.Dim faint how drawn draws what it declares
+ui/drawn.Wait … the waiting mark
+ui/term.SGRFaint faint the code itself
+ui/term.plainPairs … the plain look writes ... for it
+ui/term.CutMark … a text was cut to its column
+
+# Waiting or old, drawn beside drawn: held by I7 and the statechart's own tests, not by a declared mark.
+screen.pendingMark … a title whose rows are old and whose answer is on its way
+ui/panel.faintCells faint the Moon's void is being looked up, or it or a body's station could not be had
+screen.renderChartResultList … the charts folder is being read
+
+# A part of a row that stands back; nothing about its age.
+screen.foldedLine faint a folded panel's line
+ui/menu.Row faint a row that cannot be chosen
+ui/menu.layoutListRow faint the words after a row's name
+ui/panel.RenderDim faint the natal house beside the live one
+ui/panel.bodyNameCell faint the letter for mean, true or natural after a name
+ui/panel.drawSearchLine faint a closed filter line that keeps its query
+ui/panel.framedCell faint a column of Bodies that is not the one in focus
+ui/panel.hintDress faint how many columns stand outside the panel
+ui/term.DiffersMark faint a copy that casts differently from its file
+ui/term.RenderErrorMark faint back to the row's own faint after the mark
+
+# A text that was cut, or that opens something.
+screen.closeLine … a line that ends in a cut mark gets no full stop
+screen.fitDropLines … how many unreadable files are not named
+screen.kbRowLeft … a command that opens a chooser, a list or a prompt
+screen.refusedLine … a line of a chart file, cut
+screen/features/save.destLine … the folder's path without its first parts
+screen/features/sessions.RowSaveAs … the row opens a prompt
+ui/keys.commands … the prefix of a command that opens something

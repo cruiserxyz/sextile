@@ -23,21 +23,6 @@ type Button struct {
 	Label, Key string
 }
 
-// TitleNewSession is the choice popup's name for the question asked before a
-// new session starts.
-const TitleNewSession = "New session"
-
-// TitleOpenSession and TitleQuit name the same question when it stands in
-// front of opening another session and of quitting.
-const (
-	TitleOpenSession = "Open session"
-	TitleQuit        = "Quit"
-)
-
-// TitleDeleteSession is the choice popup's name for the question asked before
-// a session goes to the trash.
-const TitleDeleteSession = "Delete session"
-
 // Choice is one question with its buttons. Lit is the button Enter takes.
 // Title names the popup; empty is the charts-folder questions' name.
 type Choice struct {
@@ -93,7 +78,7 @@ func RenderChoice(c Choice, cfg term.Style, termW, termH int, chrome Chrome) str
 	var lines []string
 	fit := Fit{}
 	for _, l := range c.Body {
-		for _, w := range wrapAtSpace(l, wrapAt) {
+		for _, w := range term.Wrap(l, wrapAt) {
 			lines = append(lines, w)
 			fit.Width = max(fit.Width, ansi.StringWidth(w))
 		}
@@ -106,10 +91,9 @@ func RenderChoice(c Choice, cfg term.Style, termW, termH int, chrome Chrome) str
 		title = TitleChartsFolder
 	}
 	return Render(Box{
-		Title:   title,
-		NoInput: true,
-		Fit:     fit,
-		Taller:  fit.Rows,
+		Title: title,
+		Fit:   fit,
+		Whole: true,
 	}, cfg, termW, termH, chrome, func(width, height int) string {
 		// On a terminal too short for the whole question the buttons stay and
 		// the body gives way.
@@ -132,7 +116,7 @@ func MessageLines(msg string, width int) []string {
 	}
 	var lines []string
 	for _, para := range strings.Split(msg, "\n") {
-		lines = append(lines, wrapAtSpace(strings.Join(strings.Fields(para), " "), width)...)
+		lines = append(lines, term.Wrap(strings.Join(strings.Fields(para), " "), width)...)
 	}
 	return lines
 }

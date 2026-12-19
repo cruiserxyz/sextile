@@ -1,177 +1,169 @@
 # Sextile
 
-A terminal astrology suite.
+*An instrument for the study of astrology.*
 
-> - a&nbsp;moment&nbsp;held ·&nbsp;the&nbsp;sky&nbsp;moving&nbsp;past&nbsp;it ·&nbsp;what&nbsp;forms&nbsp;and&nbsp;what&nbsp;passes ·&nbsp;exact&nbsp;to&nbsp;the&nbsp;second
-> - your&nbsp;charts ·&nbsp;one&nbsp;screen ·&nbsp;many&nbsp;moments ·&nbsp;the&nbsp;keyboard,&nbsp;calm&nbsp;and&nbsp;quick
-> - precise ·&nbsp;quiet ·&nbsp;it&nbsp;keeps&nbsp;up&nbsp;with&nbsp;you ·&nbsp;built&nbsp;to&nbsp;last
+A free, open-source terminal interface for [Astrolog](https://www.astrolog.org/) 8.00 by Walter D. Pullen.
 
-![Sextile with the solar eclipse of 12 August 2026 as the first chart. Beside it are the planets, the aspects and the events of that month.](docs/screenshot.svg)
+Hold a birth chart beside today's sky and move through time, watching the aspects form, become exact and separate.
 
-## What you see
+![Sextile compares the solar eclipse of 12 August 2026 with the sky of 18 December 2026. Planetary positions appear side by side, with the aspects below and the month's events on the right.](docs/screenshot.svg)
 
-Every part of the screen follows the chart you point at.
+As [lazygit](https://github.com/jesseduffield/lazygit) does for Git, Sextile brings Astrolog's commands into a single keyboard-driven screen. Astrolog calculates the positions, aspects and events; the few values Sextile works out itself are listed in [the register](REGISTER.md).
 
-- **Status** names your session and your charts folder, and holds the credits.
-- **Chart** lists the charts you opened. One of them is always **Now**, the sky of this minute.
-- **Bodies** shows where each planet stands, with its sign and house.
-- **Aspects** shows the aspects, the strongest first. With two charts selected, it shows the aspects between them.
-- **Details** shows a full report on the chart, or the events of the month, day by day.
-- **Log** tells you what Sextile did for you.
+[Install](#install) · [Your first chart](#your-first-chart) · [Reference](docs/REFERENCE.md) · [Cheat sheet](docs/CHEATSHEET.md)
 
-A small window opens two of these and folds the others to a title line. There, `Enter` opens Details below the
-panel you are in.
+## Two moments in time
 
-## A short tour
+Much of astrology begins with a comparison: a birth and a transit, a question and the sky at the moment it was asked, a new moon and the weeks that follow.
 
-This picture plays one minute of Sextile. Its chart is the first public release of Sextile itself.
+In Sextile, one chart stays where it is while another moves through time. You choose which charts to compare, which planets to follow, and how far each key moves the sky.
 
-![The Sextile Tour. The cursor goes from a chart to Now, through the planets, and into the aspects.](docs/tour.svg)
+This picture plays a little more than a minute of Sextile. Its chart is the solar eclipse of 12 August 2026.
 
-1. `↓` moves from the chart to Now. `Enter` goes into Details, on the Timeline of the month. `]` shows the Moon,
-   a second `]` the report of the chart, and `Esc` goes back.
-2. `3` goes to Bodies, and Details shows the aspects of the planet under the cursor. `↓` walks through them all.
-3. `4` goes to Aspects, and Details lists every aspect.
-4. `Enter` goes into Details. `/` and the letters `ura` keep the rows with Uranus. `Esc` goes back.
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/tour-still.svg"><img src="docs/tour.svg" alt="The Sextile Tour. The cursor goes from a chart to Now, a date is entered, the two charts are compared, Now moves to a transit of the Moon, and the cursor goes through the planets, without Chiron, and into the aspects."></picture>
 
-## Before you start
+1. `↓` moves from the chart to Now. `,` then `d` enters a date and time for Now: 18 December 2026, 13:13.
+2. `Space` selects Now, and `↑` and `Space` select the eclipse too, so the two charts are compared. `↓` goes back to Now.
+3. `Enter` goes into Details, on the Timeline of the month, which now lists the transits to the eclipse as well. `↓` reaches Saturday 19 December, and `Enter` opens the day to show the Moon's aspects. On the transit Moon trine natal Sun at 4:02, `Enter` moves Now to that moment: the Moon in Positions and the trine in Aspects turn bold. `Esc` goes back.
+4. `3` goes to Positions. `,` then `b` opens the bodies chooser, `chi` finds Chiron, and `Space` unticks it, so Chiron leaves Positions. `↓` walks through the planets, and Details shows the aspects of the planet under the cursor.
+5. `4` goes to Aspects, and Details lists every aspect.
+6. `Enter` goes into Details. `/` and the letters `ura` keep the rows with Uranus. `Esc` goes back.
 
-Sextile is young. This is where it stands today.
+## Working with Sextile
 
-- **It runs in a terminal window**, a text window where you work with the keyboard.
-- **It needs Docker.** Docker is an app that runs Sextile with everything it needs. You install it once. Sextile
-  has no installer of its own for Mac or Windows.
-- **It is tested on Linux and on Windows.** On Windows it runs in a WSL terminal. A Mac is not tested yet.
-  It should work there with Docker. Please tell us what happened.
-- **Your chart files stay as they are.** Sextile's session and settings files may still change their form before
-  version 0.2.
-- **It asks before it writes** a chart into a folder that was yours before. Keep a backup of your charts folder,
-  as of any folder you care about.
-- **It has no form for birth data.** You make a chart from a moment and a city. Or you open a chart file of your
-  own, as [the reference](docs/REFERENCE.md#use-your-own-chart-files) shows.
+<table>
+<tr><td><b>Charts</b></td><td>Keep several charts open. Switch between them, or select two to compare.</td></tr>
+<tr><td><b>Planets</b></td><td>Read positions, signs and houses. Follow a planet through its aspects.</td></tr>
+<tr><td><b>Aspects</b></td><td>Read the aspects within a chart or between two charts. Filter the list as you type.</td></tr>
+<tr><td><b>Time</b></td><td>Step by minutes, hours, days, weeks, months and years, forward or back.</td></tr>
+<tr><td><b>Events</b></td><td>Read the month day by day. Follow the Moon's phases and its void-of-course times.</td></tr>
+<tr><td><b>Houses and zodiac</b></td><td>Change the house system, or switch between tropical and sidereal. The chart file stays as it was.</td></tr>
+<tr><td><b>Wheel</b></td><td>Open the chart wheel in your browser. It follows what you do in the terminal.</td></tr>
+<tr><td><b>Sessions</b></td><td>Quit, and find your charts as you left them. Keep separate sessions for separate work.</td></tr>
+</table>
 
-[Every limit, and what to do about it](docs/REFERENCE.md#limits) is in the reference.
+The keyboard is the way around. Press `,` to see the commands of the place you are in. Press `?` to search every key and command. You can begin with those two.
+
+## Where the project stands
+
+**Version 0.1.5.** The screen was rebuilt from the ground up for this release. Sextile is a young project maintained by one person.
+
+Some things to know before you install it:
+
+- **Birth data.** There is no form for birth data. Make a chart from a date, a time and a city, or open an [Astrolog chart file](docs/REFERENCE.md#use-your-own-chart-files) of your own.
+- **Coordinates.** A place's longitude and latitude cannot be typed in on the screen. A place comes from the atlas, by its city, from an Astrolog chart file, or, for Now, from the settings file.
+- **Calculation.** Seven known faults give no warning on screen. One example: when a planet file is missing, Astrolog falls back on its less precise built-in formulas, and Sextile does not say so. [The changelog](CHANGELOG.md) lists all seven, under Known faults in 0.1.5, each with what you can do.
+- **Its own files.** The form of sessions and settings may still change.
+
+[Known limitations and workarounds](docs/REFERENCE.md#limits) · [What changed in each release](CHANGELOG.md)
+
+## Your charts and your privacy
+
+Your chart files stay as they are. When you open a chart, Sextile copies it into your session, and changes go to the copy.
+
+Sextile asks permission before saving a new chart into a pre-existing charts folder. You can allow it once, or for every new chart from then on.
+
+Your charts, sessions and settings stay on your computer. Sextile itself never goes online. The install, the first start, and the first start after an update download the program and Astrolog.
+
+[Where files are](docs/REFERENCE.md#where-files-are) · [What goes online](docs/REFERENCE.md#what-goes-online)
 
 ## Install
 
-You need `git`, `curl` and Docker 28 or newer. Start Docker first. Then paste this line into the terminal window:
+Sextile runs in a terminal window, a text window where you work with the keyboard. Docker runs Sextile with Astrolog and everything else it needs.
+
+| System | Status |
+|---|---|
+| Linux | Tested |
+| Windows | Tested through the [Windows Subsystem for Linux (WSL)](https://learn.microsoft.com/en-us/windows/wsl/install) |
+| macOS | Untested. Reports from macOS users are welcome |
+
+You need Docker 28 or newer, `git` and `curl`. On Windows, type the commands below in the WSL terminal.
+
+### 1. Install Sextile
+
+Start Docker first. This line downloads the install script from this repository and runs it. Before running it, you can inspect the [install script for version 0.1.5](https://github.com/cruiserxyz/sextile/blob/v0.1.5/scripts/install). It puts Sextile into `~/.local/share/sextile/app` and adds a `sextile` command in `~/.local/bin`. It starts nothing and changes no settings.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cruiserxyz/sextile/v0.1.4/scripts/install | sh
+curl -fsSL https://raw.githubusercontent.com/cruiserxyz/sextile/v0.1.5/scripts/install | sh
 ```
 
-The [install script](scripts/install) is short, and you can read it first. It puts Sextile into
-`~/.local/share/sextile/app` and adds a `sextile` command. It starts nothing and changes no settings.
-
-Now check your computer, and start:
+### 2. Check your computer
 
 ```bash
 sextile doctor
+```
+
+It looks at Docker and your charts folder. It reports any problems it finds without changing your setup.
+
+### 3. Start Sextile
+
+```bash
 sextile
 ```
 
-`sextile doctor` looks at Docker and your charts folder. It tells you what is wrong and changes nothing.
-
-The first start asks where your charts are, and offers a new folder. Then it sets up the calculations, which takes a
-few minutes. Later starts are quick.
+The first start asks where your charts are, and offers a new folder. Then it sets up the calculations, which takes a few minutes. Later starts are quick, except the first after an update, which downloads the software again.
 
 ## Your first chart
 
-Sextile opens on Now, the sky of this minute. This walk takes about a minute. At its end you have a chart of your
-own, and the sky of today beside it.
+Find the next Moon phase, and put the sky of this minute beside it. Sextile opens on a chart called **Now**.
 
-| Step | Press | What you see |
-|---|---|---|
-| 1 | `p` | Now moves to the next Moon phase. The date in the Chart panel changes. |
-| 2 | `,` then `s` | The comma shows the commands, and `s` is Save chart. Type a title when Sextile asks, such as `Full Moon`, and press `Enter`. The Moon phase is now a chart of yours, above Now. |
-| 3 | `n` | Now returns to this minute. Your chart stays at the Moon phase. |
-| 4 | `Space`, `↓`, `Space` | `Space` selects your chart, `↓` moves to Now, and `Space` selects Now too. Each selected chart carries a number, ① and ②. |
-| 5 | `4` | You are in the Aspects panel. It shows the sky of this minute against your Moon phase. |
-| 6 | `h`, a few times | The sky moves on, one hour at each press. Watch the aspects change. |
+The first time, Sextile asks for your city, with the city of your time zone typed in already. Press `Enter` to take it, or type another. Then `Esc` closes the settings.
 
-In step 2, Sextile may ask first, in a folder that was yours before Sextile. `y` saves this once, and `a` saves
-new charts there from now on.
+| Press | What happens |
+|---|---|
+| `p` | Now moves to the next Moon phase. |
+| `,` `s` | Save that moment as a chart. Type a title, such as `Full Moon`, and press `Enter`. |
+| `n` | Now returns to this minute. Your chart stays at the Moon phase. |
+| `Space` `↓` `Space` | Select both charts. They carry the numbers ① and ②. |
+| `4` | The aspects between the two charts. |
+| `h`, a few times | The sky moves on, one hour at each press. Watch the aspects change. |
+| `H` | One hour back. |
 
-You made a chart, and you moved the sky past it. Everything else builds on these two things.
+You hold a chart, and the sky moves past it. Try the same with a birth chart.
 
-## The comma key
-
-Press <kbd>,</kbd> and a letter, and the command runs. Most commands also answer to <kbd>Ctrl</kbd> and that letter.
-
-- You need not learn the letters. After <kbd>,</kbd> the bottom line lists those of the place you are in.
-- Over a popup, <kbd>,</kbd> offers the popup's own commands.
-- <kbd>,</kbd> <kbd>?</kbd> opens Keybindings, the list of every key and command. <kbd>?</kbd> alone opens it too.
-- <kbd>Esc</kbd> leaves, and nothing happens. There is no time limit.
-- Another key can take the place of <kbd>,</kbd>, as [the reference](docs/REFERENCE.md#the-leader-key) shows.
-
-```mermaid
-flowchart LR
-  L[","] --> K["a letter"] --> C["the command runs"]
-  L --> E["Esc"] --> N["nothing happens"]
-```
-
-## The keys you need first
+### The keys you need first
 
 | Press | What it does |
 |---|---|
-| `y` `o` `w` `d` `h` `m` `p` | step a year, month, week, day, hour or minute, or go to the next Moon phase |
-| `Shift` with one of them | step back. `P` goes to the Moon phase before |
-| `n` | return to now |
-| `↑` `↓` | move between your charts |
+| `↑` `↓` | move through a list |
+| `Enter` | open Details |
+| `Esc` | go back |
 | `Space` | select a chart to compare |
-| `?` | show every key, in one list. Type to search it. |
+| `y` `o` `w` `d` `h` `m` | step a year, month, week, day, hour or minute |
+| `Shift` with one of them | step back |
+| `p` `P` | the next or the previous Moon phase |
+| `n` | return to now |
+| `,` | the commands of the place you are in |
+| `?` | find a key or a command |
 | `q` | quit |
-
-## What you can do next
-
-Each of these goes on with the chart you made. The [reference](docs/REFERENCE.md) shows how.
-
-- **[Move through time.](docs/REFERENCE.md#move-through-time)** Hold a key and the days pass. Follow the Moon from
-  phase to phase, with its void-of-course times.
-- **[Compare two charts.](docs/REFERENCE.md#compare-two-charts)** Open a birth chart beside your Moon phase. Read one
-  in the houses of the other.
-- **[Change the view.](docs/REFERENCE.md#houses-and-zodiac)** Try Placidus, then Whole Sign, then a sidereal zodiac.
-  The chart file stays as it was.
-- **[Keep your table.](docs/REFERENCE.md#sessions)** The charts you have open are a session. Give it a name, and the
-  next start opens it again.
-- **[Draw the wheel.](docs/REFERENCE.md#the-wheel)** See the chart as a wheel in your browser. It redraws as the
-  sky moves.
-
-## What Sextile keeps, and where
-
-- **Your charts** stay in your charts folder, as plain text chart files. Before every change to one, Sextile keeps
-  a dated copy.
-- **Everything else** is in your home folder, outside your charts folder: your session, your settings and the dated
-  copies. [Where files are](docs/REFERENCE.md#where-files-are) lists each place.
-- **Sextile sends nothing.** It never goes online itself. Only the install and the first start download things.
-  [What goes online](docs/REFERENCE.md#what-goes-online) lists them.
 
 ## More
 
-- [The cheat sheet](docs/CHEATSHEET.md): one page to print
+- [The cheat sheet](docs/CHEATSHEET.md): one page to keep beside the keyboard
 - [The reference](docs/REFERENCE.md): every key, setting and file
-- [What changed in each release](CHANGELOG.md)
-- [What may come next](docs/ROADMAP.md)
+- [For Astrolog users](docs/ASTROLOG.md): chart files, settings and switches
+- [The changelog](CHANGELOG.md): each release, what changed, and the known faults
 
-## Tell us
+## Feedback
 
-Did Sextile help with a question you had? Did it get in your way? A few lines are enough. Open a
-[GitHub issue](https://github.com/cruiserxyz/sextile/issues). You need a free GitHub account for that.
+Sextile is made for people who study and practise astrology and like to work at the keyboard.
 
-To report a security problem, see [SECURITY.md](SECURITY.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+What were you trying to find? Where did you get stuck? What did you wish you could see? A few lines are enough: open a [GitHub issue](https://github.com/cruiserxyz/sextile/issues). You need a free GitHub account for that.
+
+Sextile is maintained by one person and does not take pull requests.
+
+[Reporting a security problem](SECURITY.md)
 
 ## Credits and licence
 
-[Astrolog](https://www.astrolog.org/) by Walter D. Pullen calculates the charts. It dates from 1991, and it is the
-only part here that computes the sky. It uses the Swiss Ephemeris by Astrodienst AG, and its city list draws on
-GeoNames. Do you know Astrolog? [For Astrolog users](docs/ASTROLOG.md) gives your chart files, your settings and
-the switches in its terms.
+- [Astrolog](https://www.astrolog.org/) 8.00, by Walter D. Pullen, is the foundation of Sextile and calculates its positions, aspects and events.
+- The Swiss Ephemeris, by Astrodienst AG, provides the astronomical data and calculation routines Astrolog uses.
+- [Bubble Tea](https://github.com/charmbracelet/bubbletea), by Charm, draws the screen.
+- [lazygit](https://github.com/jesseduffield/lazygit), by Jesse Duffield, is the model for Sextile's terminal interface.
+- [How Sextile is made](CREDITS).
 
-Jesse Duffield's [lazygit](https://github.com/jesseduffield/lazygit) showed how a terminal program can make a tool
-visible. Sextile follows that idea for Astrolog. The screen is built with Charm's
-[Bubble Tea](https://github.com/charmbracelet/bubbletea).
+Sextile is under the [MIT licence](LICENSE). Astrolog and the Swiss Ephemeris keep their own licences.
 
-Sextile is MIT-licensed. See [LICENSE](LICENSE). Astrolog, the Swiss Ephemeris and the city data
-keep their own licences.
+---
 
-*Sextile: two planets 60° apart, and work flows.*
+*Sextile · 60°*

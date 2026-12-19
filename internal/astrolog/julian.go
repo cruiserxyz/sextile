@@ -18,6 +18,7 @@ import (
 //
 // The input is converted to UTC first; astrolog operates on absolute time,
 // not civil-local — chart calc must pass JD computed in UTC.
+// derivation: moment.jd
 func GregorianToJD(t time.Time) float64 {
 	return unixJD(t.Unix(), t.Nanosecond())
 }
@@ -43,4 +44,5 @@ func sentJD(sec int64) float64 {
 // exists, julianDayToUTCSecond's 1 ms tolerance only ever absorbs float error
 // (a Julian Day's ulp is under 0.1 ms across Astrolog's whole date range) and
 // never meets a real fraction.
+// derivation: moment.jd-slot
 func SlotJD(t time.Time) float64 { return GregorianToJD(t.Truncate(time.Second)) }

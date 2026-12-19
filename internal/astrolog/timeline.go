@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -118,6 +119,42 @@ type TimelineRow struct {
 	// the kind does not have.
 	Object      aspect.Object
 	OtherObject aspect.Object
+
+	// The marks after the event, cut from the same match. Labels are
+	// Astrolog's labels in order, without their parentheses ("Full Moon",
+	// "Total Occultation", "Lunar Return"); Phase is the Sun-Moon phase one of
+	// them names. Void says the row ends with the `(v/c H:MM)` mark, VoidFor
+	// is its hours and minutes (Astrolog cuts them from seconds, so they are
+	// not the printed end minus the printed start), and Bare is Line without
+	// that mark.
+	Labels  []string
+	Phase   MoonPhaseKind
+	Void    bool
+	VoidFor time.Duration
+	Bare    string
+}
+
+// MoonPhaseKind is the Sun-Moon phase a row's label names.
+type MoonPhaseKind uint8
+
+const (
+	PhaseNone MoonPhaseKind = iota
+	PhaseNew                // (New Moon)
+	PhaseHalf               // (Half Moon)
+	PhaseFull               // (Full Moon)
+)
+
+// phaseOfLabel is the phase a label names, PhaseNone for any other label.
+func phaseOfLabel(label string) MoonPhaseKind {
+	switch label {
+	case "New Moon":
+		return PhaseNew
+	case "Half Moon":
+		return PhaseHalf
+	case "Full Moon":
+		return PhaseFull
+	}
+	return PhaseNone
 }
 
 // TimelineKind says which of the three things a timeline row can be it is.
@@ -129,6 +166,9 @@ const (
 	TimelineKindAspect
 	TimelineKindIngress
 	TimelineKindStation
+	// TimelineKindHouse is a body entering a house of the birth chart, which a
+	// transit search lists when the chart asks for 3D houses (`=c3`).
+	TimelineKindHouse
 )
 
 // The two line grammars, anchored at BOTH ends: a line is a dated event only
@@ -156,9 +196,24 @@ const (
 	// ingress (checked against the October 2026 rows). It is a duration, not a
 	// clock time, only ever the LAST thing on a line, and the event's own time
 	// is read from its fixed place after the date, never from here.
-	tlVoid = `\(v/c [0-9]{1,2}:[0-9]{2}\)`
-	tlTail = `(?: ` + tlLabel + `)*(?: ` + tlVoid + `)?`
+	// The void over the calendar's reform has three digits of hours (cutMarks).
+	tlVoid = `\(v/c (?P<voidh>[0-9]{1,3}):(?P<voidm>[0-9]{2})\)`
+	// tlLabels is the run of labels, one group: the parser cuts it into its
+	// labels (labelWord).
+	tlLabels = `(?P<labels>(?: ` + tlLabel + `)*)`
+	tlTail   = tlLabels + `(?P<void> ` + tlVoid + `)?`
 )
+
+// VoidMark is the void-of-course mark's word as Astrolog prints it, for a
+// label that names it; the mark itself is read only here.
+const VoidMark = "v/c"
+
+// reformDropped is the hours of the ten dates between 4 and 15 October 1582.
+const reformDropped = 240
+
+// labelWord is one label of a matched label run, its words without the
+// parentheses.
+var labelWord = regexp.MustCompile(`\(([A-Z][A-Za-z ]*)\)`)
 
 // tlDate is the date and time columns in the form the held clock preference
 // pins (the specification C3). Astrolog prints exactly one of four forms
@@ -188,7 +243,8 @@ func tlDate(c Clock) string {
 // between two bodies, a sign ingress (--> forward, <-- by retrograde) or a
 // station (S/R, S/D), then optional labels and void. The transit grammar
 // (-t/-tr) is the date and time, Astrolog's `trans` and `natal` markers around
-// an aspect, then an optional label such as (Solar Return).
+// an aspect, then an optional label such as (Solar Return); or, for a chart
+// with 3D houses, the house of the birth chart a body enters.
 func timelineGrammar(c Clock) (sky, transit *regexp.Regexp) {
 	grammarMu.Lock()
 	defer grammarMu.Unlock()
@@ -199,7 +255,7 @@ func timelineGrammar(c Clock) (sky, transit *regexp.Regexp) {
 	sky = regexp.MustCompile(`^(?P<wd>Sun|Mon|Tue|Wed|Thu|Fri|Sat) +` + d + ` +` +
 		tlBody + `(?P<rest> ` + tlSign + ` (?:(?P<asp>` + tlAsp + `) ` + tlSign + ` (?P<other>` + tlBodyOther + `)|(?P<dir>-->|<--) (?P<ingress>[A-Z][a-z]+)|(?P<station>S/[RD]))` + tlTail + `)$`)
 	transit = regexp.MustCompile(`^ *` + d + ` trans +` +
-		tlBody + `(?P<rest> ` + tlSign + ` (?P<asp>` + tlAsp + `) natal ` + tlSign + ` (?P<other>` + tlBodyOther + `)(?: ` + tlLabel + `)*)$`)
+		tlBody + `(?P<rest> ` + tlSign + ` (?:(?P<asp>` + tlAsp + `) natal ` + tlSign + ` (?P<other>` + tlBodyOther + `)` + tlLabels + `|(?P<dir>-->|<--) natal (?P<house>[0-9]{1,2}(?:st|nd|rd|th) 3D House)))$`)
 	grammars[c] = [2]*regexp.Regexp{sky, transit}
 	return sky, transit
 }
@@ -234,7 +290,7 @@ const (
 // whole parse fails naming it and returns no rows (C2) — including a line
 // that looks dated but whose date or time cannot be read (C55). A format
 // change is meant to be loud here rather than to lose a row silently.
-func ParseTimeline(out string, zone *time.Location, reg aspect.Registry, aspects aspect.AspectRegistry) ([]TimelineRow, error) {
+func ParseTimeline(out string, clock Clock, zone *time.Location, reg aspect.Registry, aspects aspect.AspectRegistry) ([]TimelineRow, error) {
 	if zone == nil {
 		return nil, fmt.Errorf("astrolog: ParseTimeline: no zone to read the printed times in")
 	}
@@ -259,7 +315,7 @@ func ParseTimeline(out string, zone *time.Location, reg aspect.Registry, aspects
 			line == noTransitsFound || line == noSkyEventsFound {
 			continue
 		}
-		row, err := timelineRow(line, zone, reg, aspects)
+		row, err := timelineRow(line, clock, zone, reg, aspects)
 		if err != nil {
 			return nil, &TimelineLineError{Line: line, Reason: err.Error()}
 		}
@@ -282,11 +338,10 @@ func (e *TimelineLineError) Error() string {
 
 // timelineRow reads one event line: its instant (date and clock time in
 // zone) and its columns, cut from the groups of the grammar that matched.
-func timelineRow(line string, zone *time.Location, reg aspect.Registry, aspects aspect.AspectRegistry) (TimelineRow, error) {
+func timelineRow(line string, clock Clock, zone *time.Location, reg aspect.Registry, aspects aspect.AspectRegistry) (TimelineRow, error) {
 	var re *regexp.Regexp
 	var m []string
 	transit := false
-	clock := CurrentClock()
 	skyLine, transitLine := timelineGrammar(clock)
 	if m = skyLine.FindStringSubmatch(line); m != nil {
 		re = skyLine
@@ -315,10 +370,59 @@ func timelineRow(line string, zone *time.Location, reg aspect.Registry, aspects 
 	}
 	row := TimelineRow{Instant: parsed.Instant, Line: line, Weekday: weekday, Date: g("date"), Time: g("time"),
 		Transit: transit, Body: g("body"), Rest: g("rest"), Julian: parsed.Julian}
+	if house := g("house"); house != "" {
+		row.Object, row.Resolved = reg.ByCut(row.Body, leftNameWidth)
+		row.Kind, row.Direction, row.Other, row.Bare = TimelineKindHouse, g("dir"), house, line
+		return row, nil
+	}
 	if err := row.cutKind(reg, aspects, g("asp"), g("other"), g("dir"), g("ingress"), g("station")); err != nil {
 		return TimelineRow{}, err
 	}
+	if err := row.cutMarks(g("labels"), g("void"), g("voidh"), g("voidm")); err != nil {
+		return TimelineRow{}, err
+	}
 	return row, nil
+}
+
+// cutMarks fills the mark fields from the groups of the match: the label run
+// cut into its labels, the phase one of them names, and the void mark with its
+// hours and minutes.
+func (r *TimelineRow) cutMarks(labels, void, hours, minutes string) error {
+	for _, m := range labelWord.FindAllStringSubmatch(labels, -1) {
+		r.Labels = append(r.Labels, m[1])
+		if p := phaseOfLabel(m[1]); p != PhaseNone {
+			r.Phase = p
+		}
+	}
+	r.Bare = strings.TrimSuffix(r.Line, void)
+	if void == "" {
+		return nil
+	}
+	h, herr := strconv.Atoi(hours)
+	m, merr := strconv.Atoi(minutes)
+	if herr != nil || merr != nil || m > 59 {
+		return fmt.Errorf("unreadable void mark %q", void)
+	}
+	// Astrolog counts the ten dates the reform of October 1582 dropped in the
+	// length of the void that runs over them: they are taken off, in the row's
+	// words too. No void lasts four days.
+	if h >= 100 {
+		reform := time.Date(1582, time.October, 15, 0, 0, 0, 0, r.Instant.Location())
+		if h -= reformDropped; h < 0 || h >= 100 || !r.Julian || reform.Sub(r.Instant) > 100*time.Hour {
+			return fmt.Errorf("unreadable void mark %q", void)
+		}
+		mark := fmt.Sprintf(" (%s %d:%s)", VoidMark, h, minutes)
+		r.Line, r.Rest = r.Bare+mark, strings.TrimSuffix(r.Rest, void)+mark
+	}
+	r.Void, r.VoidFor = true, time.Duration(h)*time.Hour+time.Duration(m)*time.Minute
+	return nil
+}
+
+// unmarked is the row without its void mark.
+func (r TimelineRow) unmarked() TimelineRow {
+	r.Rest = strings.TrimSuffix(r.Rest, strings.TrimPrefix(r.Line, r.Bare))
+	r.Line, r.Void, r.VoidFor = r.Bare, false, 0
+	return r
 }
 
 // cutKind fills the kind columns from the groups of the match and resolves the
@@ -425,7 +529,10 @@ func timelineSegments(year int, month time.Month, zone *time.Location) ([]Timeli
 	for cur := start; cur.Before(end); {
 		_, offset := cur.Zone()
 		segEnd := end
-		if _, zoneEnd := cur.ZoneBounds(); !zoneEnd.IsZero() && zoneEnd.Before(end) {
+		// Past the zone file's table Go counts every year as 365 days: on 31
+		// December of a leap year the end it gives is behind, and the offset
+		// holds to the year's end.
+		if _, zoneEnd := cur.ZoneBounds(); zoneEnd.After(cur) && !zoneEnd.IsZero() && zoneEnd.Before(end) {
 			segEnd = zoneEnd
 		}
 		// A zone change that keeps the offset (an abbreviation change) is
@@ -481,6 +588,11 @@ type TimelineRequest struct {
 	Houses recipe.HouseSystem
 	Zodiac recipe.Zodiac
 
+	// Clock is how the searches print their times and the parser reads them:
+	// part of the question, so a request made with another clock is another
+	// request.
+	Clock Clock
+
 	Objects  recipe.ObjectPolicy
 	Aspects  recipe.AspectPolicy
 	Defaults DefaultSets
@@ -490,9 +602,9 @@ type TimelineRequest struct {
 	// way. The Timeline does not go through ChartSpec, so it carries its own.
 	AspectRegistry aspect.AspectRegistry
 
-	// Voids answers the void search the sky rows' marks come from. Nil runs
-	// RunVoidSearch with the segment's searcher; the ui hands one that
-	// remembers (spec L6).
+	// Voids answers the void search the sky rows' marks come from, the
+	// month's at the segment's offset; a sky without one is refused. The
+	// screen hands the void's owner (question).
 	Voids VoidSource
 
 	// Moon makes this the Moon list: the sky's day searches carry the Moon
@@ -537,6 +649,12 @@ func (req TimelineRequest) moonNumber() (int, error) {
 // The sky's call is Astrolog's day search for the local day seg starts in, at
 // seg's offset, in Astrolog's own calendar (Julian before its reform).
 func TimelineCall(src TimelineSource, seg TimelineSegment, req TimelineRequest) (BodyCall, error) {
+	return timelineCall(src, seg, req, false)
+}
+
+// timelineCall is TimelineCall, or, for a transit or return search with oneDay,
+// Astrolog's search (`-td`, `-trd`) of the local day seg starts in alone.
+func timelineCall(src TimelineSource, seg TimelineSegment, req TimelineRequest, oneDay bool) (BodyCall, error) {
 	if req.Month < time.January || req.Month > time.December {
 		return BodyCall{}, fmt.Errorf("astrolog: TimelineArgv: month %d out of range", int(req.Month))
 	}
@@ -574,7 +692,12 @@ func TimelineCall(src TimelineSource, seg TimelineSegment, req TimelineRequest) 
 		} else {
 			argv = append(zone, "-qj", natalJD, "-zl", formatLon(req.Natal.Lon), formatLat(req.Natal.Lat))
 		}
-		argv = append(argv, mode, month, year)
+		if oneDay {
+			y, m, d := AstrologCalendar{}.DateOf(seg.Start, seg.Offset)
+			argv = append(argv, mode+"d", strconv.Itoa(int(m)), strconv.Itoa(d), strconv.Itoa(y))
+		} else {
+			argv = append(argv, mode, month, year)
+		}
 	default:
 		return BodyCall{}, fmt.Errorf("astrolog: TimelineArgv: unknown source %d", int(src))
 	}
@@ -588,12 +711,15 @@ func TimelineCall(src TimelineSource, seg TimelineSegment, req TimelineRequest) 
 	}
 	argv = append(argv, frame...)
 	argv = append(argv, reformPin...)
-	argv = append(argv, CurrentClock().Pins()...)
+	argv = append(argv, req.Clock.Pins()...)
 	objects, transitMarks := req.Objects, recipe.ObjectSet(nil)
 	if src != TimelineSky {
 		// The natal side takes the chart's policy and marks; the transiting
-		// side the now slot's marks, which the sky search's policy carries.
-		objects, transitMarks = req.Natal.Objects, req.Objects.Only
+		// side the now slot's marks, which the sky search's policy carries. A
+		// mark on a body that policy leaves out is no mark.
+		objects, transitMarks = req.Natal.Objects, maps.Clone(req.Objects.Only)
+		listed := deltaSet(req.Objects, Availability{Default: req.Defaults.Main})
+		maps.DeleteFunc(transitMarks, func(n int, _ bool) bool { return !listed[n] })
 	}
 	moon, err := req.moonNumber()
 	if err != nil {
@@ -608,6 +734,11 @@ func TimelineCall(src TimelineSource, seg TimelineSegment, req TimelineRequest) 
 	}
 	call := newBodyCall(append(argv, band.tokens...), band).asSearch()
 	call.Registry, call.Aspects, call.Objects = req.Registry, req.AspectRegistry, bandObjects(band, req.Defaults)
+	call.Clock = req.Clock
+	if src != TimelineSky {
+		call.sides = sidesOfBand(band, req.Defaults, src == TimelineTransit)
+		call.Objects = call.sides.objects()
+	}
 	if req.LeftOut != nil {
 		call = call.reportingLeftOut(&req.LeftOut.Bodies).reportingLeftOutLines(&req.LeftOut.Lines)
 	}
@@ -615,7 +746,8 @@ func TimelineCall(src TimelineSource, seg TimelineSegment, req TimelineRequest) 
 }
 
 // LeftOut is what a search leaves out: the objects whose ephemeris does not
-// reach the moment, and Astrolog's own lines about them. It is for the large
+// reach one of its dates, and Astrolog's own lines about them. A transit search
+// leaves an object out of that date alone. It is for the large
 // log only, never for a screen.
 type LeftOut struct {
 	Bodies []string
@@ -738,8 +870,8 @@ func ComputeTimeline(ctx context.Context, req TimelineRequest, srcs []TimelineSo
 	return rows, commands, nil
 }
 
-// skyOverflowLine is the line Astrolog 8.00 can print in a month search (`-dm`;
-// Sextile no longer runs one) that is a miscount, not a loss (the specification). It is printed
+// skyOverflowLine is the line Astrolog 8.00 can print in a month search (`-dm`,
+// the void search's) that is a miscount, not a loss (the specification). It is printed
 // inside the day loop, so event rows may follow it. A day search (`-d`) holds
 // nothing back, so there it comes only with 300 rows on its day, past the bound
 // below, and is refused.
@@ -766,8 +898,8 @@ const skyDayRowBound = 75
 // when no printed date has skyDayRowBound or more rows (counted over this
 // one invocation's raw rows, before the segment filter). Every other case is
 // ParseTimeline's own refusal.
-func parseSearchOutput(src TimelineSource, out string, zone *time.Location, reg aspect.Registry, aspects aspect.AspectRegistry) ([]TimelineRow, error) {
-	rows, err := ParseTimeline(out, zone, reg, aspects)
+func parseSearchOutput(src TimelineSource, out string, clock Clock, zone *time.Location, reg aspect.Registry, aspects aspect.AspectRegistry) ([]TimelineRow, error) {
+	rows, err := ParseTimeline(out, clock, zone, reg, aspects)
 	var lineErr *TimelineLineError
 	if err == nil || src != TimelineSky || !errors.As(err, &lineErr) || lineErr.Line != skyOverflowLine {
 		return rows, err
@@ -778,7 +910,7 @@ func parseSearchOutput(src TimelineSource, out string, zone *time.Location, reg 
 			kept = append(kept, line)
 		}
 	}
-	stripped, serr := ParseTimeline(strings.Join(kept, "\n"), zone, reg, aspects)
+	stripped, serr := ParseTimeline(strings.Join(kept, "\n"), clock, zone, reg, aspects)
 	if serr != nil {
 		return nil, serr
 	}
@@ -793,56 +925,130 @@ func parseSearchOutput(src TimelineSource, out string, zone *time.Location, reg 
 }
 
 // timelineSegment is one source over one offset segment: one search call, or
-// the sky's calls (skySegment). It returns the rows that fall inside the
+// the sky's calls (skySegment), and the days of a body whose ephemeris begins
+// or ends in the month (edgeSegment). It returns the rows that fall inside the
 // segment, the commands of the spawns that started, and the error, if any.
 func timelineSegment(ctx context.Context, req TimelineRequest, src TimelineSource, seg TimelineSegment, search TimelineSearcher) ([]TimelineRow, []string, error) {
 	if src == TimelineSky {
 		return skySegment(ctx, req, seg, search)
+	}
+	if req.Year == 1582 && req.Month == time.October {
+		return reformSegment(ctx, req, src, seg, search)
+	}
+	// What this call leaves out is heard apart from the other calls': a body
+	// it names may still be placed on some of its days (edgeSegment).
+	into, left := req.LeftOut, LeftOut{}
+	req.LeftOut = &left
+	if into != nil {
+		defer func() {
+			into.Bodies, into.Lines = appendNew(into.Bodies, left.Bodies), appendNew(into.Lines, left.Lines)
+		}()
 	}
 	call, err := TimelineCall(src, seg, req)
 	if err != nil {
 		return nil, nil, err
 	}
 	rows, command, err := searchCall(ctx, call, src, seg, search)
-	return rows, recordCommand(nil, command), err
+	commands := recordCommand(nil, command)
+	if err != nil || len(left.Bodies) == 0 {
+		return rows, commands, err
+	}
+	onDays, more, err := edgeSegment(ctx, req, src, seg, call, left.Bodies, search)
+	commands = append(commands, more...)
+	if err != nil {
+		return nil, commands, err
+	}
+	rows = append(rows, onDays...)
+	slices.SortStableFunc(rows, func(a, b TimelineRow) int { return a.Instant.Compare(b.Instant) })
+	return rows, commands, nil
+}
+
+// reformSegment is the transits or returns of one offset segment of October
+// 1582, searched by the day: Astrolog's month search steps through 31 dates and
+// reads the ten the reform dropped, the 5th to the 14th, as the 15th to the
+// 24th, so it lists their events twice and false ones where it turns back.
+func reformSegment(ctx context.Context, req TimelineRequest, src TimelineSource, seg TimelineSegment, search TimelineSearcher) ([]TimelineRow, []string, error) {
+	var rows []TimelineRow
+	var commands []string
+	for _, day := range skyDays(seg) {
+		call, err := timelineCall(src, day, req, true)
+		if err != nil {
+			return nil, commands, err
+		}
+		got, command, err := searchCall(ctx, call, src, day, search)
+		commands = recordCommand(commands, command)
+		if err != nil {
+			return nil, commands, err
+		}
+		rows = append(misdatedOut(rows, got, day), got...)
+	}
+	return rows, commands, nil
+}
+
+// misdatedOut is rows without those the search of day shows to be a day early:
+// a day's search (`-td`, `-trd`) prints an event at the very midnight it ends
+// at as 0:00 of its own date, and the next day's prints it again as its own.
+func misdatedOut(rows, got []TimelineRow, day TimelineSegment) []TimelineRow {
+	return slices.DeleteFunc(rows, func(r TimelineRow) bool {
+		return r.Instant.Equal(day.Start.AddDate(0, 0, -1)) && slices.ContainsFunc(got, func(g TimelineRow) bool {
+			return g.Instant.Equal(day.Start) && g.Object == r.Object && g.AspectID == r.AspectID && g.OtherObject == r.OtherObject
+		})
+	})
 }
 
 // skySegment is the sky over one offset segment: Astrolog's day search (`-d`)
 // for each local day of it, because its month search drops events once a month
 // averages more than 75 a day (Astrolog_8.0 NEXT.md BUG 8: the planets' moons
-// alone make 95 to 129), and the void search (void.go) for the void-of-course
-// marks, which a day search prints only when the Moon changes sign that same
-// day. The month search is gone because it misses a void whose sign change
-// falls in the next month (Astrolog_8.0 NEXT.md BUG 9). A day row the void
-// search printed with a mark is that void row, its own command with it; the
-// void search's other rows are not used. The Moon event filter (`-~d`) is the
-// one hook a call sets (hooks.go), and ReadVoids refuses output it did not
-// apply to. Any failed call, the void search included, fails the segment: a
-// list is never shown without its marks.
+// alone make 95 to 129), and the void search (void.go, the month's Moon rows
+// over few objects) for the void-of-course marks. A day search prints marks of
+// its own, from the bodies chosen and only when the Moon changes sign that same
+// day: none of them is kept. A day row the void search printed with a mark is
+// that void row, its own command with it; the void search's other rows are not
+// used. A void whose sign change falls in the next
+// month has no mark in either search (Astrolog_8.0 NEXT.md BUG 9). The Moon
+// event filter (`-~d`) is the one hook a call sets (hooks.go); ReadVoidSearch
+// and the day rows below refuse output it did not apply to. Any failed call
+// fails the segment, the void search included, but for one case: with
+// expressions off, the sky without the Moon list goes on without the void's
+// marks (below).
 func skySegment(ctx context.Context, req TimelineRequest, seg TimelineSegment, search TimelineSearcher) ([]TimelineRow, []string, error) {
 	var commands []string
-	voids := req.Voids
-	if voids == nil {
-		voids = func(ctx context.Context, r VoidRequest) (VoidResult, bool, error) {
-			res, err := RunVoidSearch(ctx, r, search)
-			return res, true, err
-		}
+	if req.Voids == nil {
+		return nil, nil, errors.New("astrolog: Timeline: the sky has no void source")
 	}
-	res, spawned, err := voids(ctx, VoidRequest{Moment: seg.Start, Offset: seg.Offset, Houses: req.Houses, Zodiac: req.Zodiac, Registry: req.Registry, AspectRegistry: req.AspectRegistry, LeftOut: req.LeftOut})
+	var before Engine
+	if req.Moon {
+		before = EngineNow()
+	}
+	res, spawned, err := req.Voids(ctx, VoidRequest{Year: req.Year, Month: req.Month, Offset: seg.Offset, Houses: req.Houses, Zodiac: req.Zodiac, Clock: req.Clock, Registry: req.Registry, AspectRegistry: req.AspectRegistry, LeftOut: req.LeftOut})
 	if spawned {
 		commands = recordCommand(commands, res.Command)
 	}
-	if err != nil {
+	if err != nil && (req.Moon || !errors.Is(err, ErrExpressionsOff)) {
 		return nil, commands, err
 	}
+	if err != nil {
+		res = VoidResult{}
+	}
+	// Without expressions the sky goes on without the void's marks: they mark
+	// only Moon rows, which the sky without the Moon list leaves out but for
+	// its phases; the Moon list itself is refused.
 	moon, err := req.moonNumber()
 	if err != nil {
 		return nil, commands, err
 	}
+	// The Timeline's sky leaves the Moon's rows to the Moon list, except the
+	// phases (a day search without the Moon filter prints them all).
+	timelineMoon := 0
+	if !req.Moon {
+		if o, ok := req.Registry.ByName("Moon"); ok {
+			timelineMoon = o.Number
+		}
+	}
 	marked := map[string]TimelineRow{}
 	for _, row := range res.Rows {
-		if bare := voidMark.ReplaceAllString(row.Line, ""); bare != row.Line {
-			marked[bare] = row
+		if row.Void {
+			marked[row.Bare] = row
 		}
 	}
 	var rows []TimelineRow
@@ -860,19 +1066,28 @@ func skySegment(ctx context.Context, req TimelineRequest, seg TimelineSegment, s
 			// An AstroExpression filter that fails does so silently: the Moon
 			// list refuses a row the filter should have left out.
 			if moon != 0 && row.Object.Number != moon && row.OtherObject.Number != moon {
-				return nil, commands, fmt.Errorf("astrolog: Moon list: the Moon filter did not apply: %q", row.Line)
+				return nil, commands, refuseSuspect(ctx, needOnAsIs, fmt.Errorf("astrolog: Moon list: the Moon filter did not apply: %q", row.Line))
 			}
-			if m, ok := marked[voidMark.ReplaceAllString(row.Line, "")]; ok {
+			if LeavesTimeline(row, timelineMoon) {
+				continue
+			}
+			if m, ok := marked[row.Bare]; ok {
 				row = m
+			} else {
+				row = row.unmarked()
 			}
 			rows = append(rows, row)
 		}
 	}
+	// Under a lock the filter empties a day without a word: where a file of
+	// Astrolog's changed since the month's search, expressions must still be on.
+	if moon != 0 && EngineNow() != before {
+		if err := expressionsAllow(ctx, needOnAsIs); err != nil {
+			return nil, commands, err
+		}
+	}
 	return rows, commands, nil
 }
-
-// voidMark is the void-of-course mark that ends a sky row.
-var voidMark = regexp.MustCompile(` ` + tlVoid + `$`)
 
 // skyDays cuts an offset segment into the local days, at its offset, that
 // Astrolog's day search covers, each cut to the segment: a transition day is
@@ -901,13 +1116,18 @@ func searchCall(ctx context.Context, call BodyCall, src TimelineSource, seg Time
 	if err != nil {
 		return nil, command, err
 	}
-	parsed, err := parseSearchOutput(src, out, time.FixedZone("", seg.Offset), call.Registry, call.Aspects)
+	parsed, err := parseSearchOutput(src, out, call.Clock, time.FixedZone("", seg.Offset), call.Registry, call.Aspects)
 	if err != nil {
 		return nil, command, err
 	}
 	var rows []TimelineRow
 	for _, row := range parsed {
 		if row.Instant.Before(seg.Start) || !row.Instant.Before(seg.End) {
+			continue
+		}
+		// `-tr` and `-trd` print every 3D house a body enters besides its
+		// returns. The transit search lists those, and the Moon list the Moon's.
+		if src == TimelineReturn && row.Kind == TimelineKindHouse {
 			continue
 		}
 		row.Source, row.Command = src, command

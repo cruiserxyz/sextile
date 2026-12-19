@@ -35,6 +35,17 @@ type ChartSpec struct {
 	// AspectRegistry is the binary's aspect list, carried for the same
 	// reason: the parsers read every aspect row's identity from it.
 	AspectRegistry aspect.AspectRegistry
+
+	// Pair is, for a Comparison source, the bodies each of its two charts
+	// shows (object numbers, ascending). Nil is a pair whose charts both show
+	// what the band draws, which is every pair compiled before the field.
+	Pair *PairBodies
+}
+
+// PairBodies is the bodies each chart of a pair shows. An empty list is a chart
+// that shows no body.
+type PairBodies struct {
+	First, Second []int
 }
 
 // Source is the chart-entry root: the single way a chart's time and place are
@@ -109,8 +120,8 @@ func (LocalMomentAtPlace) Label() string { return "local-moment-at-place" }
 // reach Astrolog for this source.
 //
 // HousesChosen and ZodiacChosen say whether the operator chose the chart's
-// house system or zodiac (the spec's Houses and Zodiac then win over the
-// file's); otherwise the file's own setting stands, and the spec's are only the
+// house system or zodiac, or a pair imposes its zodiac (the spec's Houses and
+// Zodiac then win over the file's); otherwise the file's own setting stands, and the spec's are only the
 // defaults for a file that names none.
 type FileChart struct {
 	Record       string
@@ -261,44 +272,6 @@ func ParseHouseSystem(name string) (HouseSystem, bool) {
 	return 0, false
 }
 
-// Zodiac selects the tropical zodiac or one of Astrolog's ten named ayanamsas
-// (the specification C2). Tropical is Astrolog's default; every other
-// value is a sidereal zodiac whose offset from Fagan-Bradley lives in one
-// table, in internal/astrolog.
-type Zodiac int
-
-// The order is C2's: Tropical, then the ten ayanamsas as Astrolog 8.00 lists
-// them. Nothing persists the integer: a record stores RecordName.
-const (
-	Tropical Zodiac = iota
-	FaganBradley
-	Lahiri
-	Deluce
-	Raman
-	UshaShasi
-	Krishnamurti
-	DjwhalKhul
-	Yukteshwar
-	JNBhasin
-	GalacticCenter
-
-	// ZodiacCount is the number of zodiacs, Tropical included.
-	ZodiacCount int = iota
-)
-
-// Sidereal is Fagan-Bradley, Astrolog's own default ayanamsa and the zero point
-// every other offset is measured from. It keeps the name callers had before the
-// ten were offered.
-const Sidereal = FaganBradley
-
-func (z Zodiac) valid() bool { return z >= 0 && int(z) < ZodiacCount }
-
-// Valid reports whether z is one of the eleven zodiacs.
-func (z Zodiac) Valid() bool { return z.valid() }
-
-// IsSidereal reports whether z is one of the ten ayanamsas.
-func (z Zodiac) IsSidereal() bool { return z.valid() && z != Tropical }
-
 // NewChartSpec validates and returns a ChartSpec. It is the sanctioned way to
 // construct one — but because ChartSpec is an exported struct, callers can also
 // build one directly, so the compiler re-runs Validate before lowering (a
@@ -324,7 +297,7 @@ func (s ChartSpec) Validate() error {
 		return fmt.Errorf("recipe: ChartSpec: unknown HouseSystem %d", int(s.Houses))
 	}
 	if !s.Zodiac.valid() {
-		return fmt.Errorf("recipe: ChartSpec: unknown Zodiac %d", int(s.Zodiac))
+		return fmt.Errorf("recipe: ChartSpec: unknown Zodiac %v", s.Zodiac)
 	}
 	if err := s.Aspects.validate(); err != nil {
 		return err
@@ -400,42 +373,4 @@ func validateMoment(m MomentAtPlace) error {
 		return fmt.Errorf("recipe: NewChartSpec: latitude %v out of range [-90,90]", m.Lat)
 	}
 	return nil
-}
-
-// zodiacNames are Astrolog's own spellings, in the order of the constants
-// (verified against `=s <name>` by the live test in internal/astrolog).
-var zodiacNames = [ZodiacCount]string{
-	"Tropical", "Fagan-Bradley", "Lahiri", "Deluce", "Raman", "Usha-Shasi",
-	"Krishnamurti", "Djwhal Khul", "Yukteshwar", "J.N. Bhasin", "Galactic Center",
-}
-
-// Name is the zodiac's display name: "Tropical" or the ayanamsa's name.
-func (z Zodiac) Name() string {
-	if !z.valid() {
-		return ""
-	}
-	return zodiacNames[z]
-}
-
-// RecordName is the form a session record and the preferences carry
-// (the specification C6): "tropical" or "sidereal <name>".
-func (z Zodiac) RecordName() string {
-	switch {
-	case z == Tropical:
-		return "tropical"
-	case z.valid():
-		return "sidereal " + zodiacNames[z]
-	}
-	return ""
-}
-
-// ParseZodiacRecord reads RecordName's form back, exactly: the name's case and
-// spelling are C2's, and anything else is not a zodiac.
-func ParseZodiacRecord(v string) (Zodiac, bool) {
-	for z := Zodiac(0); int(z) < ZodiacCount; z++ {
-		if z.RecordName() == v {
-			return z, true
-		}
-	}
-	return 0, false
 }

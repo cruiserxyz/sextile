@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/cruiserxyz/sextile/internal/location"
+	"github.com/cruiserxyz/sextile/internal/recipe"
 )
 
 // AnchorChart is the natal chart a slot is anchored to: the moment and place a
@@ -68,16 +69,15 @@ type ChartClock struct {
 	Lon, Lat float64
 	// Houses is the house system Astrolog cast the file in at its place, in
 	// Astrolog's words; "" when the file names none. ZodiacSet says the file
-	// sets a zodiac, Sidereal and Offset which (the offset from
-	// Fagan-Bradley, in degrees).
+	// sets a zodiac, and Zodiac which: tropical, a named ayanamsa, or an
+	// offset from Fagan-Bradley no ayanamsa has.
 	Houses string
 	// HousesAsked is the system the file asks for where Astrolog cast another
 	// (Porphyry for a system it cannot cast at the place), by Astrolog's own
 	// reading, in its words; "" when Astrolog cast the one asked.
 	HousesAsked string
 	ZodiacSet   bool
-	Sidereal    bool
-	Offset      float64
+	Zodiac      recipe.Zodiac
 }
 
 // IsZero reports whether the clock holds no file reading.

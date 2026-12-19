@@ -3,7 +3,6 @@ package astrolog
 import (
 	"bytes"
 	"context"
-	"os/exec"
 	"testing"
 
 	"github.com/cruiserxyz/sextile/internal/recipe"
@@ -14,9 +13,7 @@ import (
 // appended -Xo, and read back the SVG. Skipped when astrolog is
 // absent so the suite stays hermetic.
 func TestRenderWheelImageAgainstLiveAstrolog(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary image test")
-	}
+	needAstrolog(t)
 	// Hellenistic-equivalent spec at the J2000 epoch, London.
 	data, err := RenderWheelImage(context.Background(), hellenisticSpecAt(t, 2451545.0, -0.1278, 51.5074), recipe.DefaultWheelRender())
 	if err != nil {

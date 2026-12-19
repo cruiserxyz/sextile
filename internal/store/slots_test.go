@@ -108,12 +108,9 @@ func TestSlots_SelectionIsStoreOwnedAndPerSlot(t *testing.T) {
 	if slots.ComparisonSelected() {
 		t.Error("comparison remained active after one selected slot was removed")
 	}
-	if !slots.SetComparisonSelected(true) || !slots.ComparisonSelected() {
-		t.Error("SetComparisonSelected(true) did not restore the selected pair")
-	}
 
-	if selected, ok := slots.ToggleObjectSelection(0, objMars); !ok || !selected {
-		t.Fatalf("toggle natal Mars = (%v, %v), want (true, true)", selected, ok)
+	if !slots.MarkObject(0, objMars, true) || !slots.MarkObject(0, objMars, true) {
+		t.Fatal("marking natal Mars, twice, was refused")
 	}
 	if !slots.HasMarks(0) {
 		t.Error("natal slot did not report its body selection")
@@ -127,14 +124,14 @@ func TestSlots_SelectionIsStoreOwnedAndPerSlot(t *testing.T) {
 	if slots.ObjectSelected(1, objMars.Number) {
 		t.Error("natal Mars selection leaked into the floating slot")
 	}
-	if _, ok := slots.ToggleObjectSelection(99, objMars); ok {
+	if slots.MarkObject(99, objMars, true) {
 		t.Error("invalid slot index was accepted")
 	}
-	if _, ok := slots.ToggleObjectSelection(0, aspect.Object{}); ok {
+	if slots.MarkObject(0, aspect.Object{}, true) {
 		t.Error("the zero object was accepted")
 	}
-	if selected, ok := slots.ToggleObjectSelection(0, objMars); !ok || selected || slots.HasMarks(0) {
-		t.Fatalf("clearing last natal body selection = (%v, %v, has=%v), want (false, true, false)", selected, ok, slots.HasMarks(0))
+	if !slots.MarkObject(0, objMars, false) || slots.HasMarks(0) {
+		t.Fatalf("clearing the last natal mark left has=%v", slots.HasMarks(0))
 	}
 }
 
@@ -145,40 +142,6 @@ var (
 	objMars    = aspect.Object{Number: 5, Name: "Mars"}
 	objFortune = aspect.Object{Number: 19, Name: "Fortune"}
 )
-
-func TestSlots_CopySelectionsFromPreservesWorkspaceRoles(t *testing.T) {
-	place := location.PlaceInfo{Name: "Berlin", Country: "DE", TZ: "Europe/Berlin"}
-	anchorPlace := location.PlaceInfo{Name: "Amsterdam", Country: "NL", TZ: "Europe/Amsterdam"}
-	previous, err := NewSlots(time.Date(2026, 5, 7, 12, 0, 0, 0, time.UTC), place)
-	if err != nil {
-		t.Fatalf("NewSlots(previous): %v", err)
-	}
-	if err := previous.AddAnchored(SessionChart{}, time.Date(1990, 1, 1, 14, 0, 0, 0, time.UTC), anchorPlace); err != nil {
-		t.Fatalf("AddAnchored(previous): %v", err)
-	}
-	previous.ToggleSlotSelection(0) // adding selects nothing; select the pair explicitly
-	previous.ToggleSlotSelection(1)
-	previous.ToggleSlotSelection(1) // floating off; anchor remains on
-	previous.ToggleObjectSelection(0, objSun)
-	previous.ToggleObjectSelection(1, objMoon)
-
-	next, err := NewSlots(time.Date(2026, 5, 7, 12, 0, 0, 0, time.UTC), place)
-	if err != nil {
-		t.Fatalf("NewSlots(next): %v", err)
-	}
-	if err := next.AddAnchored(SessionChart{}, time.Date(1990, 1, 1, 14, 0, 0, 0, time.UTC), anchorPlace); err != nil {
-		t.Fatalf("AddAnchored(next): %v", err)
-	}
-	next.CopySelectionsFrom(previous)
-
-	if !next.SlotSelected(0) || next.SlotSelected(1) || next.ComparisonSelected() {
-		t.Errorf("slot selections not copied by role: anchor=%v floating=%v comparison=%v",
-			next.SlotSelected(0), next.SlotSelected(1), next.ComparisonSelected())
-	}
-	if !next.ObjectSelected(0, objSun.Number) || !next.ObjectSelected(1, objMoon.Number) {
-		t.Error("per-slot body selections were not copied")
-	}
-}
 
 // TestSlots_AddAnchored_RefusesUntimedPlace asserts the IANA-timezone
 // requirement is enforced for anchors the same way it is for NewSlots.
@@ -258,7 +221,7 @@ func TestOnlyFloatingTimeMoves(t *testing.T) {
 	for name, step := range steps {
 		t.Run(name, func(t *testing.T) {
 			slots := listSlots(t, 7)
-			slots.ToggleObjectSelection(2, objMars)
+			slots.MarkObject(2, objMars, true)
 			beforeAnchored := make([]Slot, 0, 7)
 			for _, s := range slots.All()[:7] {
 				beforeAnchored = append(beforeAnchored, *s)

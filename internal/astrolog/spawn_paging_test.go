@@ -33,11 +33,11 @@ func TestEveryCallTurnsPagingOff(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		want := append(CallHead(), c.own...)
+		want := append(callHead(ctx), c.own...)
 		if !reflect.DeepEqual(cmd.Args[1:], want) {
 			t.Errorf("%s: executed argv = %v, want %v", c.name, cmd.Args[1:], want)
 		}
-		if !reflect.DeepEqual(argv, want) {
+		if !reflect.DeepEqual(argv, want) || !reflect.DeepEqual(headExpanded(t, argv), append(CallHead(), c.own...)) {
 			t.Errorf("%s: returned argv = %v, want %v", c.name, argv, want)
 		}
 	}
@@ -55,7 +55,7 @@ func TestRecordedCommandIncludesNoPaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantArgs := strings.Join(append(CallHead(), "hello"), " ")
+	wantArgs := strings.Join(append(callHead(context.Background()), "hello"), " ")
 	if got := strings.TrimSpace(out); got != wantArgs {
 		t.Fatalf("echo received %q, want %q", got, wantArgs)
 	}
@@ -87,9 +87,7 @@ func copyDir(t *testing.T, src, dst string) {
 // C3: a data directory whose astrolog.as pages at 7 lines (the distinctive length the test writes) must not hang a long
 // answer or the version read.
 func TestPagingAstrologAsDoesNotHang(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary integration test")
-	}
+	needAstrolog(t)
 	src := astrodir.Need(t)
 	dir := t.TempDir()
 	copyDir(t, src, dir)

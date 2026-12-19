@@ -34,6 +34,10 @@ const (
 	// follows the user's theme as lazygit's does. NoticeColour is the notice at
 	// the right end: the terminal's own cyan (SGR 36).
 	FooterColour = lipgloss.Color("4")
+	// MenuColour is the comma menu's line, its keys and words alike: the neon
+	// blue of LoadingColour (256-colour 39, #00afff), so the menu stands out
+	// from the resting key bar it replaces.
+	MenuColour   = LoadingColour
 	NoticeColour = lipgloss.Color("6")
 	// LoadingColour is the Details loading label's text: a neon blue (256-colour
 	// 39, #00afff) that stands out on a dark terminal (operator, 2026-11-06: "make
@@ -52,9 +56,12 @@ const (
 	// terminal's own red, so it follows the operator's theme
 	// (the specification A1, V1).
 	ErrorColour = lipgloss.Color("1")
-	// KeyColumnColour is a key in the Keybindings popup: the terminal's own
-	// blue-green, so it follows the operator's theme.
-	KeyColumnColour = lipgloss.Color("6")
+	// KeyColour is a key, wherever the screen shows one (KeyText): the key
+	// bar's, the Keybindings list's, a button's. The terminal's own blue
+	// (the key bar's colour), so it follows the operator's theme. The comma
+	// menu's keys take MenuColour instead (MenuKeyText). KeyOnBandColour is its bright form on the cursor row's band.
+	KeyColour       = FooterColour
+	KeyOnBandColour = lipgloss.Color("14")
 	// LogFactColour is the group column of a Log panel line that states a fact:
 	// the terminal's own cyan, so it follows the operator's theme.
 	LogFactColour = lipgloss.Color("6")
@@ -70,13 +77,13 @@ const (
 // never stored: the console copies the line without it.
 const ErrorLinePrefix = "! "
 
-// RenderErrorLine draws one error line: in the error colour with colours on,
-// behind ErrorLinePrefix with them off.
-func RenderErrorLine(text string, cfg Style) string {
+// FailedText is s, the label of a failure, in the error colour, and after
+// ErrorLinePrefix with colours off.
+func FailedText(s string, cfg Style) string {
 	if !cfg.UseColor() {
-		return ErrorLinePrefix + text
+		return ErrorLinePrefix + s
 	}
-	return lipgloss.NewStyle().Foreground(ErrorColour).Render(text)
+	return lipgloss.NewStyle().Foreground(ErrorColour).Render(s)
 }
 
 // RenderErrorMark draws a one-cell error mark (the bodies chooser's `!`) in the
@@ -95,6 +102,20 @@ func RenderErrorMark(mark string, cfg Style) string {
 		return mark
 	}
 	return SGRNormalIntensity + r[:i] + mark + SGRDefaultFg + SGRFaint
+}
+
+// DiffersMark is the mark after the title of a copy that casts differently from
+// its pool file: `≠`, reddish and dim with colours on, the glyph alone with
+// them off, and `!=` where Sextile draws in ASCII.
+func DiffersMark(cfg Style) string {
+	mark := "≠"
+	if cfg.UseASCII() {
+		mark = "!="
+	}
+	if !cfg.UseColor() {
+		return mark
+	}
+	return lipgloss.NewStyle().Foreground(ErrorColour).Faint(true).Render(mark)
 }
 
 // Tab-strip colours, read from the roles above.
@@ -142,3 +163,24 @@ const (
 	// video, no colour.
 	CursorRowOff = SGRBold + SGRReverse
 )
+
+// ColourOnly is an Astrolog colour without its bold. Astrolog writes a bright
+// colour as bold with one of the eight colours (bold blue, which terminals draw
+// bright), and that becomes the terminal's own bright form of the same colour
+// (bright blue). Bold in a list says where the cursor or the nearest event is,
+// so a row's colour must not carry it. Any other code passes through.
+func ColourOnly(sgr string) string {
+	body, ok := strings.CutPrefix(sgr, "\x1b[")
+	if !ok {
+		return sgr
+	}
+	body, ok = strings.CutSuffix(body, "m")
+	if !ok {
+		return sgr
+	}
+	parts := strings.FieldsFunc(body, func(r rune) bool { return r == ';' })
+	if len(parts) != 2 || parts[0] != "1" || len(parts[1]) != 2 || parts[1][0] != '3' || parts[1][1] < '0' || parts[1][1] > '7' {
+		return sgr
+	}
+	return "\x1b[9" + parts[1][1:] + "m"
+}

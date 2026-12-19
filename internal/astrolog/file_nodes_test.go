@@ -122,8 +122,9 @@ func TestGuardTakesNodeSwitchesOut(t *testing.T) {
 			if tc.want != "" {
 				want += tc.want + "\n"
 			}
-			// Compare what Astrolog would read, never the spaces left behind.
-			if strings.Join(InlineRecord(got), " ") != strings.Join(InlineRecord(want), " ") {
+			// Compare what Astrolog would read, item by item, never the
+			// spaces left behind.
+			if !slices.Equal(InlineRecord(got), InlineRecord(want)) {
 				t.Errorf("the record Astrolog gets is %q, want %q", InlineRecord(got), InlineRecord(want))
 			}
 			for _, tok := range InlineRecord(got) {
@@ -303,18 +304,6 @@ exit $rc
 	for _, p := range out.Positions {
 		if p.Object.Name == "Lilith" {
 			t.Errorf("Lilith is in the positions at %v", p.Longitude)
-		}
-	}
-}
-
-// A command as the console shows it (formatCommand quotes every `=` word)
-// names the form its call cast.
-func TestCommandNodeFormReadsTheConsoleCommand(t *testing.T) {
-	for _, form := range allNodeForms {
-		sw := form.Switches()
-		cmd := formatCommand("/usr/local/bin/astrolog", []string{"-qj", "2451545", "_Yn", "_Ynn", "-R0", "16", sw[0], sw[1]})
-		if got := CommandNodeForm(cmd); got != form {
-			t.Errorf("%q names %v, want %v", cmd, got, form)
 		}
 	}
 }

@@ -3,7 +3,6 @@ package astrolog
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -89,9 +88,7 @@ func TestParseAspects_KeepsEveryCutOffFirstName(t *testing.T) {
 // object. The rows are built from Astrolog's own print formats, not from the
 // parser's pattern.
 func TestEveryAstrologObjectParsesOnEitherSide(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH")
-	}
+	needAstrolog(t)
 	reg, err := ObjectRegistry(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -138,9 +135,7 @@ func TestEveryAstrologObjectParsesOnEitherSide(t *testing.T) {
 // printed in its fixed seven-cell column. The oracle reads that column by
 // position, not through the parser's pattern.
 func TestEveryPrintedAspectRowIsKept(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH")
-	}
+	needAstrolog(t)
 	// -R1 switches every object on, including ones whose ephemeris file this
 	// share lacks: the call collects those lines, this test reads aspect rows.
 	var files []string

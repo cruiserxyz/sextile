@@ -40,8 +40,8 @@ func (c Clash) String() string {
 }
 
 // popupCtrl are the only Ctrl letters a popup may bind: rename in the chart
-// picker and delete in the Sessions list.
-var popupCtrl = map[string]bool{"ctrl+r": true, "ctrl+d": true}
+// picker.
+var popupCtrl = map[string]bool{"ctrl+r": true}
 
 // OwnerName is the owner's name as a Clash prints it.
 func OwnerName(o Owner) string {
@@ -50,9 +50,10 @@ func OwnerName(o Owner) string {
 		OwnerChartTitle: "chart title", OwnerSaveChart: "save chart",
 		OwnerBodies: "bodies", OwnerHouses: "houses", OwnerZodiac: "zodiac",
 		OwnerAspects: "aspects", OwnerConsole: "console",
-		OwnerDetails: "details", OwnerSessions: "sessions",
-		OwnerSessionName: "session name", OwnerKeybindings: "keybindings",
-		OwnerLog: "log", OwnerExperiments: "experiments", OwnerNodes: "nodes",
+		OwnerDetails: "details", OwnerKeybindings: "keybindings",
+		OwnerLog: "log", OwnerNodes: "nodes",
+		OwnerSettings: "settings", OwnerCommandsKey: "commands key", OwnerColour: "colour",
+		OwnerMoment: "moment",
 	}
 	if n, ok := names[o]; ok {
 		return n
@@ -114,7 +115,7 @@ func Validate(r Registry) []Clash {
 						seen[k] = e
 					}
 					if o != OwnerMain && o != OwnerDetails && o != OwnerLog && o != OwnerConsole && ctrlLetter(k) && !popupCtrl[k] {
-						out = append(out, Clash{name, k, "a popup binds a Ctrl letter other than ctrl+r and ctrl+d"})
+						out = append(out, Clash{name, k, "a popup binds a Ctrl letter other than ctrl+r"})
 					}
 				}
 			}

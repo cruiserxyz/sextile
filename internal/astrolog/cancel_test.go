@@ -68,7 +68,7 @@ func TestPublicEntryPoints_PreserveCancellation(t *testing.T) {
 		run  func(context.Context) error
 	}{
 		{"ComputeChartPositionsOnly", func(c context.Context) error { _, e := ComputeChartPositionsOnly(c, spec); return e }},
-		{"ComputeRawReport", func(c context.Context) error { _, _, e := ComputeRawReport(c, spec, recipe.ChartRawReport()); return e }},
+		{"ComputeRawReport", func(c context.Context) error { _, _, e := computeRawText(c, spec, recipe.ChartRawReport()); return e }},
 		{"RenderWheelImage", func(c context.Context) error {
 			_, e := RenderWheelImage(c, spec, recipe.DefaultWheelRender())
 			return e

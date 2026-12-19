@@ -27,12 +27,14 @@ func TestHostAstrologAsCannotMoveTheClock(t *testing.T) {
 
 	observe := func(t *testing.T) (header string, rows []string) {
 		t.Helper()
-		report, _, err := ComputeRawReport(context.Background(), spec, recipe.ChartRawReport())
+		report, _, err := computeRawText(testCtx(), spec, recipe.ChartRawReport())
 		if err != nil {
 			t.Fatal(err)
 		}
 		header = headerOf(t, report)
-		got, _, err := ComputeTimeline(context.Background(), treq, []TimelineSource{TimelineSky, TimelineTransit}, nil)
+		req := treq
+		req.Clock = testClock
+		got, _, err := computeTimeline(testCtx(), req, []TimelineSource{TimelineSky, TimelineTransit}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

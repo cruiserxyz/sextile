@@ -3,6 +3,7 @@ module github.com/cruiserxyz/sextile
 go 1.25.9
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
@@ -10,6 +11,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.23
 	github.com/muesli/termenv v0.16.0
 	golang.org/x/sys v0.38.0
+	pgregory.net/rapid v1.2.0
 )
 
 require (

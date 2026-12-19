@@ -1,0 +1,137 @@
+# Each terminal's bytes for every non-printable key Sextile binds, in the mode Bubble Tea leaves it in: normal
+# cursor keys and a numeric keypad. One row per terminal, key and spelling, fields split by tabs: terminal, key name
+# (Go quoted), bytes (Go quoted), source, outcome. The outcome is what key_spellings_test.go computes: `takes` (the
+# old screen gives the key name, so the new one must too), `new-only`, or `neither: <the operator's ruling or pending>`.
+# The tmux rows were checked with send-keys on tmux 3.3a, 2026-12-02.
+
+st	"backspace"	"\x7f"	st-0.9.2 config.def.h:351	takes
+st	"ctrl+pgdown"	"\x1b[6;5~"	st-0.9.2 config.def.h:365	takes
+st	"ctrl+pgup"	"\x1b[5;5~"	st-0.9.2 config.def.h:362	takes
+st	"delete"	"\x1b[P"	st-0.9.2 config.def.h:349	takes
+st	"down"	"\x1b[B"	st-0.9.2 config.def.h:316	takes
+st	"end"	"\x1b[4~"	st-0.9.2 config.def.h:361	takes
+st	"enter"	"\r"	st-0.9.2 config.def.h:338	takes
+st	"home"	"\x1b[H"	st-0.9.2 config.def.h:355	takes
+st	"left"	"\x1b[D"	st-0.9.2 config.def.h:325	takes
+st	"pgdown"	"\x1b[6~"	st-0.9.2 config.def.h:367	takes
+st	"pgup"	"\x1b[5~"	st-0.9.2 config.def.h:364	takes
+st	"right"	"\x1b[C"	st-0.9.2 config.def.h:334	takes
+st	"shift+down"	"\x1b[1;2B"	st-0.9.2 config.def.h:309	takes
+st	"shift+tab"	"\x1b[Z"	st-0.9.2 config.def.h:336	takes
+st	"shift+up"	"\x1b[1;2A"	st-0.9.2 config.def.h:300	takes
+st	"up"	"\x1b[A"	st-0.9.2 config.def.h:307	takes
+st	" "	" "	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"esc"	"\x1b"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"tab"	"\t"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+a"	"\x01"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+b"	"\x02"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+c"	"\x03"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+d"	"\x04"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+e"	"\x05"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+f"	"\x06"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+g"	"\x07"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+h"	"\x08"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+j"	"\x0a"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+k"	"\x0b"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+l"	"\x0c"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+n"	"\x0e"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+o"	"\x0f"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+p"	"\x10"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+q"	"\x11"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+r"	"\x12"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+s"	"\x13"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+t"	"\x14"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+u"	"\x15"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+v"	"\x16"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+w"	"\x17"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+x"	"\x18"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+y"	"\x19"	st-0.9.2 x.c kpress, the keysym's own string	takes
+st	"ctrl+z"	"\x1a"	st-0.9.2 x.c kpress, the keysym's own string	takes
+
+xterm	"backspace"	"\x7f"	xterm backarrowKeyIsErase, stty erase ^?	takes
+xterm	"ctrl+pgdown"	"\x1b[6;5~"	xterm ctlseqs PC-Style, modifiers, Control = 5	takes
+xterm	"ctrl+pgup"	"\x1b[5;5~"	xterm ctlseqs PC-Style, modifiers, Control = 5	takes
+xterm	"delete"	"\x1b[3~"	xterm ctlseqs PC-Style, editing keypad	takes
+xterm	"down"	"\x1b[B"	xterm ctlseqs PC-Style, cursor keys, Normal	takes
+xterm	"end"	"\x1b[F"	xterm ctlseqs PC-Style, End Normal	takes
+xterm	"enter"	"\r"	xterm ctlseqs, Enter = CR	takes
+xterm	"home"	"\x1b[H"	xterm ctlseqs PC-Style, Home Normal	takes
+xterm	"left"	"\x1b[D"	xterm ctlseqs PC-Style, cursor keys, Normal	takes
+xterm	"pgdown"	"\x1b[6~"	xterm ctlseqs PC-Style, editing keypad	takes
+xterm	"pgup"	"\x1b[5~"	xterm ctlseqs PC-Style, editing keypad	takes
+xterm	"right"	"\x1b[C"	xterm ctlseqs PC-Style, cursor keys, Normal	takes
+xterm	"shift+down"	"\x1b[1;2B"	xterm ctlseqs PC-Style, modifiers, Shift = 2	takes
+xterm	"shift+tab"	"\x1b[Z"	xterm ctlseqs, CSI Z backtab	takes
+xterm	"shift+up"	"\x1b[1;2A"	xterm ctlseqs PC-Style, modifiers, Shift = 2	takes
+xterm	"up"	"\x1b[A"	xterm ctlseqs PC-Style, cursor keys, Normal	takes
+xterm	" "	" "	xterm ctlseqs C0, the key's own byte	takes
+xterm	"esc"	"\x1b"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"tab"	"\t"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+a"	"\x01"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+b"	"\x02"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+c"	"\x03"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+d"	"\x04"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+e"	"\x05"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+f"	"\x06"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+g"	"\x07"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+h"	"\x08"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+j"	"\x0a"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+k"	"\x0b"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+l"	"\x0c"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+n"	"\x0e"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+o"	"\x0f"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+p"	"\x10"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+q"	"\x11"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+r"	"\x12"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+s"	"\x13"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+t"	"\x14"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+u"	"\x15"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+v"	"\x16"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+w"	"\x17"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+x"	"\x18"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+y"	"\x19"	xterm ctlseqs C0, the key's own byte	takes
+xterm	"ctrl+z"	"\x1a"	xterm ctlseqs C0, the key's own byte	takes
+
+tmux	"backspace"	"\x7f"	tmux-3.4 input-keys.c:450, backspace C-?	takes
+tmux	"ctrl+pgdown"	"\x1b[6;5~"	tmux-3.4 input-keys.c:301	takes
+tmux	"ctrl+pgup"	"\x1b[5;5~"	tmux-3.4 input-keys.c:298	takes
+tmux	"delete"	"\x1b[3~"	tmux-3.4 input-keys.c:100	takes
+tmux	"down"	"\x1b[B"	tmux-3.4 input-keys.c:135	takes
+tmux	"end"	"\x1b[4~"	tmux-3.4 input-keys.c:106	takes
+tmux	"enter"	"\r"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"home"	"\x1b[1~"	tmux-3.4 input-keys.c:103	takes
+tmux	"left"	"\x1b[D"	tmux-3.4 input-keys.c:141	takes
+tmux	"pgdown"	"\x1b[6~"	tmux-3.4 input-keys.c:109	takes
+tmux	"pgup"	"\x1b[5~"	tmux-3.4 input-keys.c:112	takes
+tmux	"right"	"\x1b[C"	tmux-3.4 input-keys.c:138	takes
+tmux	"shift+down"	"\x1b[1;2B"	tmux-3.4 input-keys.c:283	takes
+tmux	"shift+tab"	"\x1b[Z"	tmux-3.4 input-keys.c:115	takes
+tmux	"shift+up"	"\x1b[1;2A"	tmux-3.4 input-keys.c:280	takes
+tmux	"up"	"\x1b[A"	tmux-3.4 input-keys.c:132	takes
+tmux	" "	" "	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"esc"	"\x1b"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"tab"	"\t"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+a"	"\x01"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+b"	"\x02"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+c"	"\x03"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+d"	"\x04"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+e"	"\x05"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+f"	"\x06"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+g"	"\x07"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+h"	"\x08"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+j"	"\x0a"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+k"	"\x0b"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+l"	"\x0c"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+n"	"\x0e"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+o"	"\x0f"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+p"	"\x10"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+q"	"\x11"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+r"	"\x12"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+s"	"\x13"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+t"	"\x14"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+u"	"\x15"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+v"	"\x16"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+w"	"\x17"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+x"	"\x18"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+y"	"\x19"	tmux-3.4 input-keys.c, 7-bit key	takes
+tmux	"ctrl+z"	"\x1a"	tmux-3.4 input-keys.c, 7-bit key	takes

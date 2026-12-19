@@ -13,11 +13,11 @@ import (
 )
 
 func TestParseReadsStepsDirectivesAndComments(t *testing.T) {
-	s, err := Parse("# a comment\n@session Sextile Tour\n@start 2s\n<down> 800ms\n0 1.5s\n<#> 1s\n<space> 1s\n<ctrl+o> 1s\n<alt+x> 1s\n")
+	s, err := Parse("# a comment\n@start 2s\n<down> 800ms\n0 1.5s\n<#> 1s\n<space> 1s\n<ctrl+o> 1s\n<alt+x> 1s\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Session != "Sextile Tour" || s.Start != 2*time.Second || len(s.Steps) != 6 {
+	if s.Start != 2*time.Second || len(s.Steps) != 6 {
 		t.Fatalf("parsed %+v", s)
 	}
 	if got := s.Steps[0]; got.Key.Type != tea.KeyDown || got.Rest != 800*time.Millisecond {
@@ -35,14 +35,15 @@ func TestParseReadsStepsDirectivesAndComments(t *testing.T) {
 
 func TestParseRefusesWhatItCannotReadAndNamesTheLine(t *testing.T) {
 	for text, want := range map[string]string{
-		"<down>\n":             "line 1: want a key and a duration",
-		"<down> soon\n":        "line 1: bad duration",
-		"<down> -1s\n":         "line 1: a duration cannot be negative",
-		"\n<nokey> 1s\n":       "line 2: unknown key",
-		"@speed 2\n<down> 1s":  "line 1: unknown directive",
-		"@session\n<down> 1s":  "line 1: @session needs a name",
-		"# only a comment\n":   "no steps",
-		"<down> 1s extra 2s\n": "line 1: want a key and a duration",
+		"<down>\n":                         "line 1: want a key and a duration",
+		"<down> soon\n":                    "line 1: bad duration",
+		"<down> -1s\n":                     "line 1: a duration cannot be negative",
+		"\n<nokey> 1s\n":                   "line 2: unknown key",
+		"@speed 2\n<down> 1s":              "line 1: unknown directive",
+		"@session\n<down> 1s":              "line 1: @session is not available in this version",
+		"@session Sextile Tour\n<down> 1s": "line 1: @session is not available in this version",
+		"# only a comment\n":               "no steps",
+		"<down> 1s extra 2s\n":             "line 1: want a key and a duration",
 	} {
 		_, err := Parse(text)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -82,7 +83,7 @@ func TestEveryNamedKeyRoundTripsThroughTheKeybindingsSpelling(t *testing.T) {
 }
 
 func TestTextReadsBackAsTheSameScript(t *testing.T) {
-	in := Script{Session: "S", Start: 1500 * time.Millisecond, Steps: []Step{
+	in := Script{Start: 1500 * time.Millisecond, Steps: []Step{
 		{Key: tea.KeyMsg{Type: tea.KeyEnter}, Rest: time.Second},
 		{Key: tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'#'}}, Rest: 250 * time.Millisecond},
 		{Key: tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}, Alt: true}, Rest: 2 * time.Second},

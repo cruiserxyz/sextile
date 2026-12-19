@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,8 +67,11 @@ func TestNoOutputSwitchPointsIntoTheChartsFolder(t *testing.T) {
 	}
 
 	// The output sites in the package's own source: each one is named here
-	// with what it writes into, so a new one is placed on purpose.
+	// with what it writes into, so a new one is placed on purpose. A pool
+	// rule line that keeps the switch off the pool writes nothing and is not
+	// counted; any other use of the name in poolrule.go is.
 	known := map[string]int{"retitle.go": 1, "savechart.go": 1, "image.go": 1}
+	neverPooled := regexp.MustCompile(`(?m)^\t"(=o|-o|-Xo)": +\{args: 1, admit: poolNever,`)
 	got := map[string]int{}
 	files, _ := filepath.Glob("*.go")
 	for _, f := range files {
@@ -81,6 +85,7 @@ func TestNoOutputSwitchPointsIntoTheChartsFolder(t *testing.T) {
 		for _, sw := range []string{`"=o"`, `"-o"`, `"-Xo"`} {
 			got[f] += strings.Count(string(src), sw)
 		}
+		got[f] -= len(neverPooled.FindAllIndex(src, -1))
 		if got[f] == 0 {
 			delete(got, f)
 		}

@@ -1,0 +1,125 @@
+# The feature door, listed (decision 0116): every verb of Act, every fact a feature reads (Facts' methods and the
+# package's functions), every sitting action and every field of an entry a feature declares, each with the record
+# that admitted it: a decision, the operator's or 0a's line, or the commit that brought it. TestTheDoorIsListed
+# fails for a name the door has and this list lacks, and for a line whose name the door no longer has.
+#   <verb|fact|func|action|entry> NAME record TEXT
+action AspectsChosen record 9a22fb9 2026-12-03 screen: the five choosers, kept in the session
+action BodiesChosen record 9a22fb9 2026-12-03 screen: the five choosers, kept in the session
+action BodyMarked record the order each-charts-marks (sextile-control f25b46b) 2026-12-11: one writer of a chart's marks
+action ChartMoved record 9c2eb83 2026-11-29 screen: several charts, opened by copy and written at quit
+action ChartOpened record 9c2eb83 2026-11-29 screen: several charts, opened by copy and written at quit
+action ChartRemoved record 9c2eb83 2026-11-29 screen: several charts, opened by copy and written at quit
+action ChartReplaced record 9c2eb83 2026-11-29 screen: several charts, opened by copy and written at quit
+action ChartSaved record 0044, the door (1772b89)
+action ChartsSetUp record 0044, the door (1772b89)
+action CursorTo record 9c2eb83 2026-11-29 screen: several charts, opened by copy and written at quit
+action DefaultBodies record 9a22fb9 2026-12-03 screen: the five choosers, kept in the session
+action DefaultChosen record f695185 2026-12-04 screen: one filter form, the default rows, one owner for the Moon's void
+action DefaultsKept record 0a73bce 2026-12-04 settings: the settings popup and keep as defaults
+action FileRead record e8a0a72 2026-12-01 screen: each chart in its own house system, zodiac and Nodes form
+action FileUnreadable record e8a0a72 2026-12-01 screen: each chart in its own house system, zodiac and Nodes form
+action FramesHeld record f695185 2026-12-04 screen: one filter form, the default rows, one owner for the Moon's void
+action FramesKept record 0a73bce 2026-12-04 settings: the settings popup and keep as defaults
+action FramesRekeyed record e8a0a72 2026-12-01 screen: each chart in its own house system, zodiac and Nodes form
+action HousesChosen record 9a22fb9 2026-12-03 screen: the five choosers, kept in the session
+action JumpTo record 0044, the door (1772b89)
+action MomentLanded record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+action NodesChosen record 9a22fb9 2026-12-03 screen: the five choosers, kept in the session
+action Now record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+action PairChosen record 41f2a4d 2026-12-01 screen: the chart under the cursor, comparisons, the Aspects panel
+action PlaceChosen record Sprint III order piece 1 (0a, 2026-12-10): the city chooser in the settings popup
+action RowEntered record 2026-12-09 screen: Enter on a Timeline row shows the tab of its row (Sprint IIa, step 1)
+action SelectionToggled record 9c2eb83 2026-11-29 screen: several charts, opened by copy and written at quit
+action StepTime record 0044, the door (1772b89)
+action ViewChosen record 9a22fb9 2026-12-03 screen: the five choosers, kept in the session
+action ZodiacChosen record 9a22fb9 2026-12-03 screen: the five choosers, kept in the session
+entry Ask.Key record 0044, the door (1772b89)
+entry Ask.Run record 0044, the door (1772b89)
+entry Barred.KeyBar record 0670593 2026-12-03 screen: sandbox tests, route Ctrl keys, lend popups by door
+entry Command.ID record fea41df 2026-11-27 screen: the popup stack, Keybindings and the comma menu
+entry Command.Key record 0044, the door (1772b89)
+entry Command.Run record 0044, the door (1772b89)
+entry Display.DayFirst record 0a73bce 2026-12-04 settings: the settings popup and keep as defaults
+entry Display.Hours12 record 0a73bce 2026-12-04 settings: the settings popup and keep as defaults
+entry Display.HouseForm record 0a73bce 2026-12-04 settings: the settings popup and keep as defaults
+entry Feature.Commands record 0044, the door (1772b89)
+entry Feature.Name record 0044, the door (1772b89)
+entry Feature.Popups record 974f94b 2026-12-04 screen: the popup register, Settings drawn as Keybindings, q closes
+entry Feature.Tab record 0044, the door (1772b89)
+entry Lender.Lend record 0670593 2026-12-03 screen: sandbox tests, route Ctrl keys, lend popups by door
+entry Lent.Blocked record 0670593 2026-12-03 screen: sandbox tests, route Ctrl keys, lend popups by door
+entry Lent.Chrome record 0670593 2026-12-03 screen: sandbox tests, route Ctrl keys, lend popups by door
+entry Lent.Facts record 2026-12-13 screen: a question offers the scroll keys only while its list is cut
+entry Lent.Leader record 9a22fb9 2026-12-03 screen: the five choosers, kept in the session
+entry Lent.Now record 0670593 2026-12-03 screen: sandbox tests, route Ctrl keys, lend popups by door
+entry Lent.Style record 0670593 2026-12-03 screen: sandbox tests, route Ctrl keys, lend popups by door
+entry Popup.Box record fea41df 2026-11-27 screen: the popup stack, Keybindings and the comma menu
+entry Popup.Kind record 0044, the door (1772b89)
+entry Popup.Listed record fea41df 2026-11-27 screen: the popup stack, Keybindings and the comma menu
+entry Popup.Over record fea41df 2026-11-27 screen: the popup stack, Keybindings and the comma menu
+entry Popup.Update record 0044, the door (1772b89)
+entry PopupDecl.Input record 974f94b 2026-12-04 screen: the popup register, Settings drawn as Keybindings, q closes
+entry PopupDecl.Kind record 974f94b 2026-12-04 screen: the popup register, Settings drawn as Keybindings, q closes
+entry PopupDecl.Leave record 974f94b 2026-12-04 screen: the popup register, Settings drawn as Keybindings, q closes
+entry PopupDecl.Title record 974f94b 2026-12-04 screen: the popup register, Settings drawn as Keybindings, q closes
+entry SurfaceAsk.Key record 0044, the door (1772b89)
+entry SurfaceAsk.Run record 0044, the door (1772b89)
+entry Tab.Anchors record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+entry Tab.Ask record 0044, the door (1772b89)
+entry Tab.Calls record 2026-12-11 screen: the large Log lists the Moon's void and the template tab's calls (the large Log, § 11)
+entry Tab.Count record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+entry Tab.Draw record 35bcee1 2026-11-27 screen: Details, its report, tabs, scroll, filter and loading label
+entry Tab.Drawn record 0116: listed first, made before the door was listed
+entry Tab.Key record 0044, the door (1772b89)
+entry Tab.Panel record 0044, the door (1772b89)
+entry Tab.Policy record 0044, the door (1772b89)
+entry Tab.Scroll record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+entry Tab.Scrolled record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+entry Tab.Surface record 0044, the door (1772b89)
+entry Tab.Unread record 2026-12-13 screen: what Astrolog could not answer is marked, never drawn as nothing to see
+fact Atlas record Sprint III order piece 1 (0a, 2026-12-10): the city chooser in the settings popup
+fact Cursor record 0044, the door (1772b89)
+fact Focus record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+fact Focused record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+fact Follows record 4ebddbd 2026-12-06 screen: the cursor keeps its line; the Timeline's window by menu.Window, Now keys bring its cursor to Now
+fact Interactive record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+fact Line record bba2839 2026-12-07 state: the cursor region holds the list's window and first column
+fact Open record 75f0838 2026-12-03 save: the prompt, the folder question and the word
+fact Panel record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+fact Session record Sprint III S4 (sessions design § 2, § 9): the sessions list; a feature reads the window's session at each key, never a copy
+fact Settings record 0a73bce 2026-12-04 settings: the settings popup and keep as defaults
+fact Sitting record 0044, the door (1772b89)
+fact Size record fea41df 2026-11-27 screen: the popup stack, Keybindings and the comma menu
+fact Style record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+fact WithAtlas record Sprint III order piece 1 (0a, 2026-12-10): the city chooser in the settings popup
+fact WithDrawing record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+fact WithPanel record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+fact WithSession record Sprint III S4 (sessions design § 2, § 9): the sessions list; a feature reads the window's session at each key, never a copy
+fact WithSettings record 0a73bce 2026-12-04 settings: the settings popup and keep as defaults
+fact WithViews record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+func ActOf record 0044, the door (1772b89)
+func Answer record 0044, the door (1772b89)
+func Landing record 75f0838 2026-12-03 save: the prompt, the folder question and the word
+func NewFacts record 0044, the door (1772b89)
+func View record b23bbba 2026-12-04 screen: time stepping, Bodies keys, the Timeline in full, a template tab
+verb Ask record 0044, the door (1772b89)
+verb Close record 0044, the door (1772b89)
+verb Display record 0a, 2026-12-09 (0a73bce): the settings popup's changes take effect at once, from what the file holds
+verb Focus record 0044, the door (1772b89)
+verb Follow record 0116 (4ebddbd): listed first, made before the door was listed; the cursor follows an instant (0109)
+verb GoTo record workbench specs/go-to-a-moment.md: a popup moves Now as a step in time does, by the screen
+verb Land record 0044, the door (1772b89)
+verb Line record 0121 (bba2839): the cursor region holds the list's window
+verb ChartLine record 0109: the Chart list keeps its window as every list does (B, 2026-12-10)
+verb Notice record IIa item 5 (943ff9d), the operator: "a command answers, in the footer notice"
+verb Point record 0044, the door (1772b89)
+verb Push record 0044, the door (1772b89)
+verb Quit record 0044, the door (1772b89)
+verb Replace record 0044, the door (1772b89)
+verb Say record 0044, the door (1772b89)
+verb SayError record 0a, 2026-12-10, the live Log (workbench the-live-log.md): a line that says something failed, the error lane, never dropped
+verb SayOnce record 0a, 2026-12-09, the probe on suspicion (40ba03b), trust first: the Log states a fact once a run
+verb SettingsWritten record 0a, 2026-12-09 (f695185), trust first: what is in force is what the settings file says, whatever the write returned
+verb Sitting record 0044, the door (1772b89)
+verb Switch record Sprint III S4 (sessions design § 2): a switch is a quit and a start, asked by the sessions list
+verb View record 0116 (b23bbba): listed first, made before the door was listed

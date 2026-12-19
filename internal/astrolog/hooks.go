@@ -8,12 +8,19 @@ import (
 )
 
 // hooks.go is how a call keeps the host's astrolog.as out of the answer
-// (the specification). Astrolog lets its data file define
-// AstroExpression hooks that rewrite orbs, positions, cusps and filters, and
-// print to stderr while doing it. Sextile defines no hooks of its own except one: the void search's Moon
-// event filter (`-~d`, void.go), set after the clear band, whose output
-// ReadVoids refuses when the filter did not apply. Every call clears every hook
-// by name, right after `-YQ 0`, and a chart call refuses on any stderr line
+// (the specification). Astrolog lets its data file define AstroExpression
+// hooks that rewrite orbs, positions, cusps and filters, and print to stderr
+// while doing it. Sextile's charts set two hooks of their own, each after the
+// clear band: the Moon event filter (`-~d`, void.go moonEventFilter) of the
+// void search and the Timeline's Moon list, whose readers (ReadVoidSearch, the
+// Moon list in timeline.go) refuse output the filter did not apply to, and a
+// pair's aspect filter (`-~A`, compiler.go pairExpression), which gives the
+// aspects of a body outside either chart's set a negative orb, with `_~0`
+// before it so that a host's `=~0` or `-~0` cannot stop it; its readers
+// (pairRowsInSets) refuse a row it should have dropped. The pool's loop line carries a
+// third, its end marker (`-~Q2`, pool.go), which frames answers and filters
+// nothing. Every call clears every hook by name, after `-YQ 0` and the host
+// band, and a chart call refuses on any stderr line
 // that is not a wheel progress line.
 
 // hookNames are the 54 hooks of Astrolog 8.00, in the order the band clears

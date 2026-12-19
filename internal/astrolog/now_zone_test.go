@@ -32,7 +32,7 @@ func TestNowBeforeStandardTimeIsItsOwnLMT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv, _, _, err := emitPrefix(spec, true, true)
+	argv, _, _, err := emitPrefix(spec, true, true, Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}

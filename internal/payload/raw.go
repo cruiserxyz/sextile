@@ -28,8 +28,11 @@ type RawOutput struct {
 	// so this is the only remaining trace of them and the perimeter is
 	// expected to tell the operator once.
 	Unavailable []string
-	BodyStyles  astrologstyle.Bodies
-	Aspects     []aspect.Aspect
+	// LeftOutLines is Astrolog's own warning lines about the objects that
+	// were left out, for the large log.
+	LeftOutLines []string
+	BodyStyles   astrologstyle.Bodies
+	Aspects      []aspect.Aspect
 	// AspectStyles carries Astrolog's exact `-a -k` body/aspect/body spans,
 	// keyed independently from the domain records so presentation metadata does
 	// not leak into pkg/aspect.
@@ -40,11 +43,21 @@ type RawOutput struct {
 	// normalized), so a panel can show the operator the report the parsed
 	// Aspects came from without a second spawn.
 	AspectsReport string
+	// AspectsColour is the same list with Astrolog's colours
+	// (astrologstyle.Report).
+	AspectsColour string
 	// Commands holds one ready-to-paste command line per Astrolog spawn that
 	// produced this value, in spawn order (positions first, then aspects).
 	// Composed only in internal/astrolog; carried everywhere else, never
 	// parsed or re-assembled.
 	Commands []string
+	// PositionsCommand is the command line of the spawn whose output
+	// Positions were parsed from (the retry's, when one ran): the source of
+	// every position, for the provenance check.
+	PositionsCommand string
+	// AspectsCommand is the command line of the spawn whose output Aspects
+	// were parsed from.
+	AspectsCommand string
 	// Cusps is this chart's house frame — its twelve cusp longitudes. Zero
 	// when Astrolog reported fewer than twelve. The frame travels with the
 	// chart so a consumer can place ANOTHER chart's longitudes into these
@@ -78,8 +91,13 @@ type CrossAspectOutput struct {
 	// Report is the relationship aspect list as Astrolog printed it (minus
 	// color, degree sign normalized) — the text the Aspects were parsed from.
 	Report string
+	// Colour is the same list with Astrolog's colours (astrologstyle.Report).
+	Colour string
 	// Commands is the comparison path's carrier: the ephemeris
 	// probe's command followed by the relationship run's, in spawn order.
 	// Same rule as RawOutput.Commands — carried, never composed here.
 	Commands []string
+	// Command is the relationship run's alone, the source of Aspects. It names
+	// the staged chart files, which are gone after the run.
+	Command string
 }

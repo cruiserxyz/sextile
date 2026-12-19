@@ -38,13 +38,13 @@ func rowIn(c Clock, t time.Time, tail string) string {
 	return t.Weekday().String()[:3] + " " + date + " " + clock + "    " + tail
 }
 
-const skyTail = "Moon (Gem) --> Cancer"
+const skyTail = "Mars (Gem) --> Cancer"
 
 // N3 / N15: the widened grammar keeps the clock's bounds.
 func TestTimelineClockBounds(t *testing.T) {
 	ok := func(c Clock, line string, h, m int) {
 		t.Helper()
-		rows, err := ParseTimeline(line+"\n", time.UTC, testRegistry(t), testAspects(t))
+		rows, err := parseTimeline(line+"\n", time.UTC, testRegistry(t), testAspects(t))
 		if err != nil || len(rows) != 1 {
 			t.Errorf("[%s] %q refused: %v", clockName(c), line, err)
 			return
@@ -55,7 +55,7 @@ func TestTimelineClockBounds(t *testing.T) {
 	}
 	bad := func(c Clock, line string) {
 		t.Helper()
-		_, err := ParseTimeline(line+"\n", time.UTC, testRegistry(t), testAspects(t))
+		_, err := parseTimeline(line+"\n", time.UTC, testRegistry(t), testAspects(t))
 		var le *TimelineLineError
 		if !errors.As(err, &le) {
 			t.Errorf("[%s] %q: err = %v, want a timeline-line error", clockName(c), line, err)
@@ -103,7 +103,7 @@ func stubSearch(events []time.Time) TimelineSearcher {
 		z := time.FixedZone("", off)
 		var b strings.Builder
 		for _, e := range events {
-			b.WriteString(rowIn(CurrentClock(), e.In(z), skyTail) + "\n")
+			b.WriteString(rowIn(testClock, e.In(z), skyTail) + "\n")
 		}
 		return b.String(), "stub " + strings.Join(argv, " "), nil
 	}
@@ -114,7 +114,7 @@ func amsterdamRequest(t *testing.T, year int, month time.Month) TimelineRequest 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return TimelineRequest{Year: year, Month: month, Zone: loc, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
+	return TimelineRequest{Clock: testClock, Year: year, Month: month, Zone: loc, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
 }
 
 func instantsOf(rows []TimelineRow) []time.Time {
@@ -141,7 +141,7 @@ func TestTimelineRepeatedHourInEveryForm(t *testing.T) {
 	for _, c := range allClocks {
 		t.Run(clockName(c), func(t *testing.T) {
 			withClock(t, c)
-			rows, _, err := ComputeTimeline(context.Background(), withNoVoids(amsterdamRequest(t, 2026, time.October)), []TimelineSource{TimelineSky}, stubSearch(events))
+			rows, _, err := computeTimeline(context.Background(), withNoVoids(amsterdamRequest(t, 2026, time.October)), []TimelineSource{TimelineSky}, stubSearch(events))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -163,7 +163,7 @@ func TestTimelineSpringTransitionInEveryForm(t *testing.T) {
 	for _, c := range allClocks {
 		t.Run(clockName(c), func(t *testing.T) {
 			withClock(t, c)
-			rows, _, err := ComputeTimeline(context.Background(), withNoVoids(amsterdamRequest(t, 2026, time.March)), []TimelineSource{TimelineSky}, stubSearch(events))
+			rows, _, err := computeTimeline(context.Background(), withNoVoids(amsterdamRequest(t, 2026, time.March)), []TimelineSource{TimelineSky}, stubSearch(events))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -190,9 +190,10 @@ func TestTimelineRowsKeepTheirInstantsInEveryForm(t *testing.T) {
 	runs := map[Clock]run{}
 	for _, c := range allClocks {
 		withClock(t, c)
+		req.Clock = testClock
 		r := run{instants: map[TimelineSource][]time.Time{}}
 		for _, src := range srcs {
-			rows, _, err := ComputeTimeline(context.Background(), req, []TimelineSource{src}, nil)
+			rows, _, err := computeTimeline(context.Background(), req, []TimelineSource{src}, nil)
 			if err != nil {
 				t.Fatalf("[%s] %s: %v", clockName(c), src, err)
 			}
@@ -223,7 +224,7 @@ func TestTimelineRowsKeepTheirInstantsInEveryForm(t *testing.T) {
 			}
 			withClock(t, c)
 			line := runs[other].lines[0]
-			_, err := ParseTimeline(line+"\n", req.Zone, testRegistry(t), testAspects(t))
+			_, err := parseTimeline(line+"\n", req.Zone, testRegistry(t), testAspects(t))
 			var le *TimelineLineError
 			if !errors.As(err, &le) {
 				t.Errorf("[%s] parsed %q from [%s]: err = %v, want a timeline-line error", clockName(c), line, clockName(other), err)

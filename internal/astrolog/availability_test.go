@@ -178,9 +178,9 @@ func TestTimelineNeverComputesABodyWithoutItsFile(t *testing.T) {
 	if !slices.Contains(defaults.Main, 12) {
 		t.Fatalf("the fixture's default main set %v does not list Ceres", defaults.Main)
 	}
-	req := TimelineRequest{Year: 2026, Month: time.November, Zone: time.UTC, Defaults: defaults, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.November, Zone: time.UTC, Defaults: defaults, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
 	run := func() ([]TimelineRow, error) {
-		rows, _, err := ComputeTimeline(ctx, req, []TimelineSource{TimelineSky}, nil)
+		rows, _, err := computeTimeline(ctx, req, []TimelineSource{TimelineSky}, nil)
 		return rows, err
 	}
 
@@ -264,19 +264,19 @@ func TestEveryCallKindRefusesAMissingEphemerisLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tl := TimelineRequest{Year: 2026, Month: time.November, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
+	tl := TimelineRequest{Clock: testClock, Year: 2026, Month: time.November, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}
 	kinds := map[string]func() error{
 		"chart":     func() error { _, err := ComputeChart(ctx, spec); return err },
 		"positions": func() error { _, err := ComputeChartPositionsOnly(ctx, spec); return err },
 		"body report": func() error {
-			_, _, err := ComputeRawReport(ctx, spec, recipe.BodyRawReport(objMoon))
+			_, _, err := computeRawText(ctx, spec, recipe.BodyRawReport(objMoon))
 			return err
 		},
-		"aspect report": func() error { _, _, err := ComputeRawReport(ctx, spec, recipe.AspectsRawReport()); return err },
+		"aspect report": func() error { _, _, err := computeRawText(ctx, spec, recipe.AspectsRawReport()); return err },
 		"wheel":         func() error { _, err := RenderWheelImage(ctx, spec, recipe.DefaultWheelRender()); return err },
 		"cycle":         func() error { _, _, err := RunTimelineSearch(ctx, cycle); return err },
 		"timeline": func() error {
-			_, _, err := ComputeTimeline(ctx, tl, []TimelineSource{TimelineSky}, nil)
+			_, _, err := computeTimeline(ctx, tl, []TimelineSource{TimelineSky}, nil)
 			return err
 		},
 	}

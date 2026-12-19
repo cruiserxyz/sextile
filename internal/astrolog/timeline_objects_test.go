@@ -86,7 +86,7 @@ func TestTimelineTickListsBothSides(t *testing.T) {
 }
 
 func TestTimelineTickOfADeltaBodyListsBothSides(t *testing.T) {
-	natal, transiting := bandSides(bandTail(t, TimelineTransit, bandReq(t, hellenistic(), recipe.AspectPolicy{})))
+	natal, transiting := bandSides(bandTail(t, TimelineTransit, bandReq(t, hellenisticPolicy(), recipe.AspectPolicy{})))
 	if !slices.Contains(natal, 11) || !slices.Contains(transiting, 11) {
 		t.Errorf("Chiron added by the lens: natal %v transiting %v, want it on both sides", natal, transiting)
 	}
@@ -216,6 +216,60 @@ func TestTimelineNowMarksNarrowTheTransitingSide(t *testing.T) {
 	}
 }
 
+// A return is one body against itself, so it is asked for only where both charts
+// list the body. Astrolog's return search reads the natal side's list alone, so
+// that side carries what the now slot's marks leave (charts3.cpp, fReturn).
+func TestTimelineReturnIsOfABodyOnBothSides(t *testing.T) {
+	o := explicit(1, 2, 4, 22)
+	staleSun := withMarks(explicit(2, 4), 1) // marked, and then left out of the moving chart
+	for _, c := range []struct {
+		name       string
+		now, natal recipe.ObjectPolicy
+		want       []int // the bodies of the natal side, the angle left out
+		returns    []string
+	}{
+		{"no marks", o, o, []int{1, 2, 4}, []string{"Moon"}},
+		{"now marks the Sun", withMarks(o, 1), o, []int{1}, nil},
+		{"now marks the Moon", withMarks(o, 2), o, []int{2}, []string{"Moon"}},
+		{"both mark the Moon", withMarks(o, 2, 4), withMarks(o, 1, 2), []int{2}, []string{"Moon"}},
+		{"each marks another body", withMarks(o, 1), withMarks(o, 2), nil, nil},
+		{"a now mark on a body not listed", withMarks(o, 11), o, []int{1, 2, 4}, []string{"Moon"}},
+		{"a now mark on an angle", withMarks(o, 22), o, []int{1, 2, 4}, []string{"Moon"}},
+		{"a now mark on a body the moving chart left out", staleSun, o, []int{1, 2, 4}, []string{"Moon"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tail := bandTail(t, TimelineReturn, natalReq(t, c.now, c.natal))
+			natal, transiting := bandSides(tail)
+			if slices.ContainsFunc(transiting, isCuspPoint) {
+				t.Errorf("the moving side lists an angle: %v", transiting)
+			}
+			if !slices.Contains(natal, 22) && len(c.natal.Only) == 0 {
+				t.Errorf("the natal side %v lost its angle", natal)
+			}
+			bodies := slices.DeleteFunc(slices.Clone(natal), isCuspPoint)
+			for _, n := range bodies {
+				if !slices.Contains(transiting, n) {
+					t.Errorf("the moving side %v lacks %d, which returns", transiting, n)
+				}
+			}
+			if !slices.Equal(bodies, c.want) {
+				t.Errorf("the natal side lists %v, want %v (%q)", bodies, c.want, tail)
+			}
+			args := append([]string{"-z", "0", "-qj", "2444345.0", "-zl", "4:54E", "52:22N", "-tr", "1", "2004"}, strings.Fields(tail)...)
+			out := runAstrolog(t, args...)
+			var returns []string
+			for _, l := range strings.Split(out, "\n") {
+				if _, row, ok := strings.Cut(l, " trans "); ok {
+					returns = append(returns, strings.Fields(row)[0])
+				}
+			}
+			if got := slices.Compact(returns); !slices.Equal(got, c.returns) {
+				t.Errorf("returns of %v listed, want %v\n%s", got, c.returns, out)
+			}
+		})
+	}
+}
+
 // Marks never add: a now mark on the transiting Moon, which the binary keeps
 // off its transit side, does not put the Moon on that side. The mark leaves
 // nothing on the side, so it narrows nothing either: the side is what it is
@@ -230,6 +284,25 @@ func TestTimelineNowMarkNeverAddsToTheTransitingSide(t *testing.T) {
 	}
 	if marked != plain {
 		t.Errorf("now marks {2}: band %q, want the unnarrowed %q (a mark that leaves nothing narrows nothing)", marked, plain)
+	}
+}
+
+// A now mark on a body the moving chart left out narrows no search, and leaves
+// the marks beside it as they are.
+func TestTimelineAStaleNowMarkNarrowsNothing(t *testing.T) {
+	o := explicit(1, 2, 4, 5)
+	for _, src := range []TimelineSource{TimelineTransit, TimelineReturn} {
+		if _, transiting := bandSides(bandTail(t, src, natalReq(t, withMarks(explicit(2, 4), 1, 4), o))); !slices.Equal(transiting, []int{4}) {
+			t.Errorf("%s: marks on the Sun, left out, and Venus: the moving side lists %v, want Venus", src, transiting)
+		}
+		for _, c := range []struct{ stale, same recipe.ObjectPolicy }{
+			{withMarks(explicit(2, 4), 1), o},
+			{withMarks(explicit(2, 4), 1, 4), withMarks(o, 4)},
+		} {
+			if got, want := bandTail(t, src, natalReq(t, c.stale, o)), bandTail(t, src, natalReq(t, c.same, o)); got != want {
+				t.Errorf("%s: band %q, want %q", src, got, want)
+			}
+		}
 	}
 }
 

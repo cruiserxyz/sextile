@@ -35,8 +35,9 @@ func TestPlaceWritesTheRecordAsHanded(t *testing.T) {
 	}
 }
 
-// C7: where the resolved charts directory does not exist, the save creates it
-// readable and writable by the operator only, before writing.
+// C7: where the resolved charts directory does not exist, a save told to
+// create it creates it readable and writable by the operator only, before
+// writing.
 func TestSaveCreatesTheResolvedChartsDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "charts-not-yet-there")
 	t.Setenv("SEXTILE_CHARTS_DIR", dir)
@@ -44,7 +45,7 @@ func TestSaveCreatesTheResolvedChartsDir(t *testing.T) {
 		t.Fatalf("precondition: %s already exists", dir)
 	}
 
-	if _, err := OriginalsDoor(dir).Place("test-person", []byte(astrologRecord)); err != nil {
+	if _, err := OriginalsDoor(dir).Making(MakeOnce).Place("test-person", []byte(astrologRecord)); err != nil {
 		t.Fatalf("Place: %v", err)
 	}
 	fi, err := os.Stat(dir)

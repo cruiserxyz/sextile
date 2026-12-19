@@ -9,12 +9,10 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/cruiserxyz/sextile/internal/astrologstyle"
-	"github.com/cruiserxyz/sextile/internal/lookup"
 	"github.com/cruiserxyz/sextile/internal/recipe"
 	"github.com/cruiserxyz/sextile/internal/ui/menu"
 	"github.com/cruiserxyz/sextile/internal/ui/pane"
@@ -97,7 +95,7 @@ func BodyDrawnRows(planets, under, height, start int) (first, last int) {
 // window, the rule and the row prefixes. planets and under carry indices that
 // run on from one into the other; the rule sits between them. top is the window
 // the panel stood at (bodyWindowStart).
-func layoutBodyRows(planets, under []BodyRenderRow, b BodiesBag) (string, int, pane.Viewport) {
+func layoutBodyRows(planets, under []BodyRenderRow, b BodiesBag, win *colWindow) (string, int, pane.Viewport) {
 	cursorIdx, innerWidth, innerHeight, panelFocused, cfg, top := b.Cursor, b.InnerW, b.InnerH, b.Focused, b.Style, b.Top
 	all := append(append([]BodyRenderRow{}, planets...), under...)
 	allCount := len(all)
@@ -146,6 +144,9 @@ func layoutBodyRows(planets, under []BodyRenderRow, b BodiesBag) (string, int, p
 			contentWidth = 0
 		}
 		line := prefix + term.CutRight(row.Text, contentWidth, cfg)
+		if b.Evidence != nil {
+			b.drawnCells(row, line, len(rows), ansi.StringWidth(prefix), contentWidth, win)
+		}
 		state := menu.CursorRowState(panelFocused, cursorRow)
 		rows = append(rows, menu.RenderRow(line, innerWidth, state, cfg))
 	}
@@ -161,8 +162,12 @@ func layoutBodyRows(planets, under []BodyRenderRow, b BodiesBag) (string, int, p
 // number means anything — with the anchored slot focused, a body's own house
 // already IS its natal house.
 type HouseOverlay struct {
-	Cusps     aspect.Cusps
-	Positions []aspect.Position
+	// NoSpeedLane draws every row's speed bar blank, the ℞ cell kept: the
+	// lane's marks (stations, the Moon's void) are worked out by owners not
+	// built yet, and a bar without them would show the Moon as not void.
+	NoSpeedLane bool
+	Cusps       aspect.Cusps
+	Positions   []aspect.Position
 	// Framed are the moving bodies as the frame's zodiac places them, when
 	// the row's own zodiac is another: a body's live house is read from its
 	// Framed longitude, since the cusps are in the frame's zodiac. Nil places
@@ -171,8 +176,8 @@ type HouseOverlay struct {
 	// Stations are the focused chart's station marks. They ride in this
 	// per-row context because every row renderer already takes it; they have
 	// nothing to do with houses, and active() ignores them.
-	Stations map[int]lookup.Station
-	Forced   map[int]lookup.Station
+	Stations map[int]Station
+	Forced   map[int]Station
 	// Lit, with LitSGR, is the object whose row draws its name and position in
 	// that colour (the enter-colour experiment): the entered Timeline aspect's
 	// led object. An empty LitSGR lights nothing.
@@ -245,6 +250,13 @@ type BodyRenderRow struct {
 	// cusp, which is no object.
 	Object aspect.Object
 	Text   string
+	// pos is the position a planet or angle row draws (nil for a plain
+	// cusp), and lead the cells widenGlyphColumn put before its glyph: what
+	// the provenance evidence reads the drawn cells by (provenance.go). house
+	// is a plain cusp row's house, 0 for any other row.
+	pos   *aspect.Position
+	lead  int
+	house int
 }
 
 // BodyRows is bodyRowsFor with no house frame: the planet rows and, under the
@@ -257,10 +269,10 @@ func BodyRows(ps []aspect.Position, styles astrologstyle.Bodies, cfg term.Style,
 // the rule: the twelve cusps in house order, the angles among them as the
 // bodies they are. A chart without a usable frame lists its angles alone.
 func bodyRowsFor(ps []aspect.Position, cusps aspect.Cusps, styles astrologstyle.Bodies, cfg term.Style, ov HouseOverlay) (planets, under []BodyRenderRow) {
-	return bodyRowsWith(ps, cusps, func(p aspect.Position) string {
+	return bodyRowsWith(ps, cusps, cfg.UseASCII(), func(p aspect.Position) string {
 		return FormatPositionRowStyled(p, styles[p.Object], cfg, ov)
 	}, func(h int, lon float64, o aspect.Object) string {
-		return formatCuspRow(h, lon, cuspStyle(styles, o), cfg.UseColor(), ov.Form)
+		return formatCuspRow(h, lon, cuspStyle(styles, o), cfg, ov.Form)
 	})
 }
 
@@ -358,22 +370,24 @@ func cuspEntries(angles []aspect.Position, cusps aspect.Cusps, ticked [13]aspect
 
 // bodyRowsWith is bodyRowsFor with the row text supplied by format and
 // formatCusp, so the comparing rows (columns) share the ordering and indexing
-// of the alone rows.
-func bodyRowsWith(ps []aspect.Position, cusps aspect.Cusps, format func(aspect.Position) string, formatCusp func(house int, lon float64, o aspect.Object) string) (planets, under []BodyRenderRow) {
+// of the alone rows. unglyphed rows have no glyph column to widen.
+func bodyRowsWith(ps []aspect.Position, cusps aspect.Cusps, unglyphed bool, format func(aspect.Position) string, formatCusp func(house int, lon float64, o aspect.Object) string) (planets, under []BodyRenderRow) {
 	pl, an := PartitionAngles(ps)
 	ticked := tickedCusps(ps)
 	for _, p := range pl {
-		planets = append(planets, BodyRenderRow{Object: p.Object, Text: format(p)})
+		planets = append(planets, BodyRenderRow{Object: p.Object, Text: format(p), pos: &p})
 	}
 	entries := cuspEntries(an, cusps, ticked)
 	for _, e := range entries {
 		if e.angle != nil {
-			under = append(under, BodyRenderRow{Object: e.angle.Object, Text: format(*e.angle)})
+			under = append(under, BodyRenderRow{Object: e.angle.Object, Text: format(*e.angle), pos: e.angle})
 		} else {
-			under = append(under, BodyRenderRow{Object: e.object, Text: formatCusp(e.house, e.lon, e.object)})
+			under = append(under, BodyRenderRow{Object: e.object, Text: formatCusp(e.house, e.lon, e.object), house: e.house})
 		}
 	}
-	widenGlyphColumn(planets, under, entries)
+	if !unglyphed {
+		widenGlyphColumn(planets, under, entries)
+	}
 	for i := range planets {
 		planets[i].Index = i
 	}
@@ -516,25 +530,52 @@ func nodeLetter(o aspect.Object, f recipe.NodeForm) byte {
 // every group ticked, formatting each row's text made a held cursor key trail
 // behind its release (operator's walk, 2026-11-06).
 func bodyRowIdentities(ps []aspect.Position, cusps aspect.Cusps) (planets, under []BodyRenderRow) {
-	return bodyRowsWith(ps, cusps, func(aspect.Position) string { return "" },
+	return bodyRowsWith(ps, cusps, true, func(aspect.Position) string { return "" },
 		func(int, float64, aspect.Object) string { return "" })
+}
+
+// bodyLeadWidth is what an alone row spends before its house column: the glyph
+// and name, the position, the ℞ cell and the speed lane.
+const bodyLeadWidth = 27
+
+// positionText is a longitude in a Bodies row: "Sco 20°58'", and under
+// --accessible as Astrolog writes it, "20Sco58".
+func positionText(lon float64, cfg term.Style) string {
+	sign, deg, min := SplitLongitude(lon)
+	if cfg.UseASCII() {
+		return fmt.Sprintf("%2d%s%02d", deg, SignAbbrevString(sign), min)
+	}
+	return fmt.Sprintf("%s %2d°%02d'", SignAbbrevString(sign), deg, min)
+}
+
+// beforeRetro is what stands between a position and its ℞ cell: nothing after
+// the minute mark, a space after Astrolog's bare minutes.
+func beforeRetro(cfg term.Style) string {
+	if cfg.UseASCII() {
+		return " "
+	}
+	return ""
+}
+
+// glyphCells is a row's glyph and its space; nothing under --accessible, where
+// the name says it.
+func glyphCells(p aspect.Position, cfg term.Style) string {
+	if cfg.UseASCII() {
+		return ""
+	}
+	return PositionGlyph(p) + " "
+}
+
+// padCells fills s with spaces to w cells.
+func padCells(s string, w int) string {
+	return s + strings.Repeat(" ", max(0, w-ansi.StringWidth(s)))
 }
 
 func FormatPositionRowStyled(p aspect.Position, styles astrologstyle.BodyRow, cfg term.Style, ov HouseOverlay) string {
 	useColor := cfg.UseColor()
-	signIdx, deg, min := SplitLongitude(p.Longitude)
-	bodyPart := PositionGlyph(p) + " " + bodyNameCell(p, cfg, ov)
-	positionPart := fmt.Sprintf(" %s %2d°%02d'",
-		SignAbbrevString(signIdx),
-		deg, min,
-	)
-	lead := bodyPart + positionPart
-	// The speed field is the ℞/space cell plus a 3-cell bar. The cell goes
-	// right after the minute mark; the bar follows after one space, so the
-	// house column stays where it was.
-	vel := speedField(p, ov, IsAngle(p.Object), useColor)
-	rx, bar := splitFirstCell(vel)
-	rx += " "
+	glyph, name := glyphCells(p, cfg), bodyNameCell(p, cfg, ov)
+	position := " " + positionText(p.Longitude, cfg)
+	rx, lane := speedField(p, ov, cfg)
 	// Overlay rows carry two house numbers and their own weighting. Without
 	// an overlay the row renders exactly as it always has — one number, in
 	// Astrolog's own house colour, no bold — so single-chart output is
@@ -546,39 +587,50 @@ func FormatPositionRowStyled(p aspect.Position, styles astrologstyle.BodyRow, cf
 	} else {
 		tail = HouseColumn(ov.Form, p.House, 0, false, styles.House, useColor)
 	}
-	if useColor {
-		if ov.LitSGR != "" && p.Object == ov.Lit {
-			// The led row: the glyph keeps its colour, the name cell and the
-			// position part (sign, degrees) take the aspect's. The speed lane
-			// and the house column are as they were.
-			glyph := PositionGlyph(p) + " "
-			return RenderSGR(styles.Body, glyph) + RenderSGR(ov.LitSGR, bodyNameCell(p, cfg, ov)+positionPart) + rx + bar + tail
-		}
-		return RenderSGR(styles.Body, bodyPart) + RenderSGR(styles.Position, positionPart) + rx + bar + tail
+	lead := glyph + name + position
+	switch {
+	case useColor && ov.LitSGR != "" && p.Object == ov.Lit:
+		// The led row: the glyph keeps its colour, the name cell and the
+		// position take the aspect's. The speed lane and the house column are
+		// as they were.
+		lead = RenderSGR(styles.Body, glyph) + RenderSGR(ov.LitSGR, name+position)
+	case useColor:
+		lead = RenderSGR(styles.Body, glyph+name) + RenderSGR(styles.Position, position)
 	}
-	return lead + rx + bar + tail
+	return padCells(lead+beforeRetro(cfg)+rx+" "+lane, bodyLeadWidth) + tail
 }
 
 // formatCuspRow is a plain cusp's row (house 2, 3, 5, ...): it reads like an
 // angle (the specification) — the house number as its glyph, its
 // ordinal as its name, the position cell, then the house frame with its own
-// number in its quadrant. No speed bar: the cells a bar takes stay blank so
-// the frame lines up with the bodies'. The longitude is Astrolog's, already
-// parsed; this only formats it.
-func formatCuspRow(house int, lon float64, styles astrologstyle.BodyRow, useColor bool, form HouseForm) string {
-	signIdx, deg, min := SplitLongitude(lon)
-	label := cuspLabel(house)
-	position := fmt.Sprintf(" %s %2d°%02d'", SignAbbrevString(signIdx), deg, min)
-	tail := cuspFrameTail(house, form, styles.House, useColor)
-	if useColor {
-		return RenderSGR(styles.Body, label) + RenderSGR(styles.Position, position) + "     " + tail
+// number in its quadrant. No speed: those cells stay blank so the frame lines
+// up with the bodies'. The longitude is Astrolog's, already parsed; this only
+// formats it.
+func formatCuspRow(house int, lon float64, styles astrologstyle.BodyRow, cfg term.Style, form HouseForm) string {
+	label, position := cuspLabel(house, cfg), " "+positionText(lon, cfg)
+	blank := strings.Repeat(" ", bodyLeadWidth-bodyNameWidth-ansi.StringWidth(position)-glyphWidth(cfg))
+	if cfg.UseColor() {
+		label, position = RenderSGR(styles.Body, label), RenderSGR(styles.Position, position)
 	}
-	return label + position + "     " + tail
+	return label + position + blank + cuspFrameTail(house, form, styles.House, cfg.UseColor())
 }
 
-// cuspLabel is a plain cusp's glyph and name cells: "2 2nd", "11 11th ".
-func cuspLabel(house int) string {
-	return fmt.Sprintf("%d %-9s", house, ordinalLabel(house))
+// glyphWidth is the cells of a row's one-cell glyph and its space.
+func glyphWidth(cfg term.Style) int {
+	if cfg.UseASCII() {
+		return 0
+	}
+	return 2
+}
+
+// cuspLabel is a plain cusp's glyph and name cells: "2 2nd", "11 11th "; the
+// name alone under --accessible.
+func cuspLabel(house int, cfg term.Style) string {
+	name := fmt.Sprintf("%-*s", bodyNameWidth, ordinalLabel(house))
+	if cfg.UseASCII() {
+		return name
+	}
+	return fmt.Sprintf("%d %s", house, name)
 }
 
 // cuspFrameTail is the space and the house column a plain cusp's row ends in:
@@ -605,6 +657,7 @@ func widenGlyphColumn(planets, under []BodyRenderRow, entries []cuspEntry) {
 	pad := func(rows []BodyRenderRow) {
 		for i := range rows {
 			rows[i].Text = " " + rows[i].Text
+			rows[i].lead++
 		}
 	}
 	pad(planets)
@@ -615,15 +668,9 @@ func widenGlyphColumn(planets, under []BodyRenderRow, entries []cuspEntry) {
 			continue
 		}
 		under[i].Text = " " + under[i].Text
+		under[i].lead++
 		k++
 	}
-}
-
-// splitFirstCell separates a velocity field's ℞/space cell, which never
-// carries an escape sequence, from the bar after it.
-func splitFirstCell(vel string) (first, rest string) {
-	_, n := utf8.DecodeRuneInString(vel)
-	return vel[:n], vel[n:]
 }
 
 // HouseQuadrantStrings render a body's occupied house as its number positioned
@@ -914,6 +961,14 @@ func BodyName(o aspect.Object) string {
 		return n
 	}
 	return "?"
+}
+
+// BodyLabel is an object's glyph and name; the name alone under --accessible.
+func BodyLabel(o aspect.Object, cfg term.Style) string {
+	if cfg.UseASCII() {
+		return BodyName(o)
+	}
+	return BodyGlyph(o) + " " + BodyName(o)
 }
 
 // PlaceholderGlyph stands in for an object that has no glyph: one Sextile does

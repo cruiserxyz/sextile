@@ -75,6 +75,8 @@ type CalendarDate struct {
 //   - the weekday as DayOfWeek computes it (general.cpp:767), the READ rule
 //     applied to those fields, so inside the 1582 window it can differ from
 //     the instant's real weekday.
+//
+// derivation: moment.calendar-label
 func (AstrologCalendar) Label(jdUT float64, offset int) CalendarDate {
 	jd := jdUT + 0.5 // astrolog.cpp:2092, rRound
 	frac := jd - math.Floor(jd)
@@ -223,6 +225,21 @@ func floorDiv(a, b int64) int64 {
 	return q
 }
 
+// DaysInMonth is how many days month of year has as Astrolog counts them:
+// the Julian leap rule up to 1582. October 1582 has 31 here, though ten of
+// them never were (ReformGap).
+func (AstrologCalendar) DaysInMonth(year, month int) int { return dayInMonth(month, year) }
+
+// ReformGap says whether f names one of the ten days between 4 and 15 October
+// 1582, which no calendar has. Parse reads them as Julian dates.
+func (AstrologCalendar) ReformGap(f Fields) bool {
+	return f.Year == 1582 && f.Month == 10 && f.Day > 4 && f.Day < 15
+}
+
+// Julian says whether Astrolog reads f's date as a Julian one: before 15
+// October 1582.
+func (AstrologCalendar) Julian(f Fields) bool { return !readsGregorian(f.Month, f.Day, f.Year) }
+
 // Fields are the calendar fields of a printed event: what a search row says.
 type Fields struct {
 	Year, Month, Day, Hour, Minute int
@@ -332,6 +349,7 @@ type SlotStamp struct {
 // SlotLabel is the stamp for the instant t (to the second, as every call for a
 // slot sends it) in zone: Label of the Julian Day Sextile sends, at the zone's
 // offset at t, or at UT inside the 1582 window.
+// derivation: moment.slot-label
 func SlotLabel(t time.Time, zone *time.Location) SlotStamp {
 	sec := t.Truncate(time.Second).Unix()
 	jd := sentJD(sec)
@@ -345,6 +363,7 @@ func SlotLabel(t time.Time, zone *time.Location) SlotStamp {
 // TimelineMonth is the month a timeline asks Astrolog for when the floating
 // slot is at t in zone: Parse's inverse for the zone's local day, in Astrolog's
 // calendar (a Julian 29 February 1500 is February, whatever Go's calendar says).
+// derivation: moment.timeline-month
 func TimelineMonth(t time.Time, zone *time.Location) (int, time.Month) {
 	_, off := t.In(zone).Zone()
 	return AstrologCalendar{}.MonthOf(t, off)
@@ -370,6 +389,7 @@ func refuseBeforeJD0(sec int64) error {
 // are added to that date, and the fields are read back in zone as Astrolog's
 // reader reads them. A day step across 4 October 1582 lands on 15 October, as
 // Astrolog's own searches step.
+// derivation: moment.step
 func (c AstrologCalendar) Step(t time.Time, zone *time.Location, years, months, days int) (time.Time, error) {
 	local := t.In(zone)
 	y, mon, d := c.DateOf(t, zoneOffset(local))

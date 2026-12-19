@@ -128,7 +128,7 @@ func load(fsys fs.FS) (Set, error) {
 		if name == "terms.yaml" {
 			err = readTerms(root, set.Terms)
 		} else {
-			err = readRule(root, set.Rules)
+			err = readRule(root, set.Rules, set.Terms)
 		}
 		if err != nil {
 			return set, fmt.Errorf("rules: %s: %w", name, err)
@@ -230,7 +230,7 @@ func (r *fieldReader) done() error {
 
 func readTerms(root *node, into map[string]Term) error {
 	if root.list == nil {
-		return fmt.Errorf("terms.yaml is a list of terms")
+		return fmt.Errorf("terms are a list of terms")
 	}
 	for _, item := range root.list {
 		f := readFields(item, "a term")
@@ -261,7 +261,10 @@ func checkGrade(grade, citation string, line int) error {
 	return nil
 }
 
-func readRule(root *node, into map[string]Rule) error {
+// readRule reads a rule file: the rule, and the terms it brings, if any (a
+// `terms:` list in the shape of terms.yaml), so that a new rule over a
+// measure the program computes is one file.
+func readRule(root *node, into map[string]Rule, terms map[string]Term) error {
 	f := readFields(root, "a rule file")
 	r := Rule{
 		ID: f.scalar("rule", true), Kind: f.scalar("kind", true), Measure: f.scalar("measure", true),
@@ -274,8 +277,14 @@ func readRule(root *node, into map[string]Rule) error {
 		}
 	}
 	rows := f.node("rows", true)
+	own := f.node("terms", false)
 	if err := f.done(); err != nil {
 		return err
+	}
+	if own != nil {
+		if err := readTerms(own, terms); err != nil {
+			return fmt.Errorf("rule %s: %w", r.ID, err)
+		}
 	}
 	if r.Kind != "within" {
 		return fmt.Errorf("rule %s: kind %q is not built (only within, interval, table and composite are reserved)", r.ID, r.Kind)

@@ -9,6 +9,8 @@ import (
 type BodyColumn struct {
 	Label     string
 	Positions []aspect.Position
+	// Source is the command the positions were read from (question.Result).
+	Source string
 	// Cusps is the chart's own house frame, from the same lookup.
 	Cusps aspect.Cusps
 	Err   error

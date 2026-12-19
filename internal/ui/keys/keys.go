@@ -61,8 +61,6 @@ const (
 	BindingZodiac
 	// BindingNodes is `<leader> t` and Ctrl+T: the Nodes and Lilith chooser.
 	BindingNodes
-	// BindingSaveCity is `<leader> c d`: keep the current city as the default.
-	BindingSaveCity
 	BindingAttach
 	BindingTabPrev
 	BindingTabNext
@@ -96,15 +94,9 @@ const (
 	BindingPageHome
 	BindingPageEnd
 
-	// BindingSessions is `<leader> O`: the Sessions list. BindingSessionDelete
-	// is Ctrl+D there: move the highlighted session to the trash.
+	// BindingSessions is `<leader> e`: the Sessions list, where a session is
+	// opened, made, named or deleted.
 	BindingSessions
-	BindingSessionDelete
-
-	// BindingNewSession is a new, unnamed session: the Sessions list's second row
-	// runs it, and it has no key. It is appended so the ids above keep their
-	// numbers.
-	BindingNewSession
 
 	// BindingActions is Ctrl+P: the Keybindings popup, opened
 	// at the commands.
@@ -142,6 +134,14 @@ const (
 	BindingTimeStepMinuteBack
 	BindingTimeStepSecondBack
 	BindingMoonPhasePrev
+
+	// BindingSettings is `<leader> c s`: the settings popup. Appended so the
+	// ids above keep their numbers.
+	BindingSettings
+
+	// BindingGoToMoment is `<leader> d` and Ctrl+D: Go to a moment. Appended so
+	// the ids above keep their numbers.
+	BindingGoToMoment
 )
 
 // BindingNone is what matchBinding returns for a key no entry matches.
@@ -232,10 +232,6 @@ type BindingEntry struct {
 	// top of Global. Motion, paging, tab switching and the time steps are not
 	// commands.
 	Palette bool
-	// Chord marks an entry whose action is also a chord of the leader that the
-	// owner runs: an owner that takes only some of the chords (a popup's filter, a
-	// search line, the console) offers and lists exactly the entries marked here.
-	Chord bool
 	// Opens marks a command that hands the keyboard to a chooser, a list or a
 	// prompt. The Keybindings popup ends its description in `…`. One test runs
 	// every command and holds the field to what happened.
@@ -255,9 +251,6 @@ type KeyMap struct {
 	FocusAspects   key.Binding
 	DetailsTab     key.Binding
 	Help           key.Binding
-	OpenAtlas      key.Binding
-	OpenCharts     key.Binding
-	SaveChart      key.Binding
 	Select         key.Binding
 	SlotCycleUp    key.Binding
 	SlotCycleDown  key.Binding
@@ -281,7 +274,6 @@ type KeyMap struct {
 	TimeStepMinuteBack key.Binding
 	TimeStepSecondBack key.Binding
 	MoonPhasePrev      key.Binding
-	RenderWheel        key.Binding
 	JumpNow            key.Binding
 	ScrollUp           key.Binding
 	ScrollDown         key.Binding
@@ -289,16 +281,10 @@ type KeyMap struct {
 	PageDown           key.Binding
 	CursorHome         key.Binding
 	CursorEnd          key.Binding
-	Aspects            key.Binding
-	Bodies             key.Binding
-	Houses             key.Binding
-	Zodiac             key.Binding
-	Nodes              key.Binding
 	Attach             key.Binding
 	TabPrev            key.Binding
 	TabNext            key.Binding
 	Actions            key.Binding
-	Copy               key.Binding
 }
 
 // MatchBinding is the one place a key press is matched: the id of the first
@@ -368,13 +354,6 @@ func DefaultKeys() KeyMap {
 			key.WithKeys("?"),
 			key.WithHelp("?", ""),
 		),
-		OpenAtlas: ctrlBinding(BindingOpenAtlas),
-		// Ctrl+O opens the saved-chart library picker. Selecting a
-		// chart sets it as the natal anchor and recomputes the overlay.
-		OpenCharts: ctrlBinding(BindingOpenCharts),
-		// The leader sequence reaches the same action for a terminal that
-		// eats ctrl+s for flow control.
-		SaveChart: ctrlBinding(BindingSaveChart),
 		Select: key.NewBinding(
 			key.WithKeys(" "),
 			key.WithHelp(Spell(" "), ""),
@@ -472,9 +451,6 @@ func DefaultKeys() KeyMap {
 			key.WithKeys("P"),
 			key.WithHelp("P", ""),
 		),
-		// Ctrl+X renders the focused slot's chart as a wheel image and serves
-		// it (or hands it to the viewer); a second press closes or refreshes it.
-		RenderWheel: ctrlBinding(BindingRenderWheel),
 		// `n` jumps the floating slot to now and makes it follow the clock, from
 		// any cursor position.
 		JumpNow: key.NewBinding(
@@ -515,19 +491,6 @@ func DefaultKeys() KeyMap {
 			key.WithKeys("end", "G"),
 			key.WithHelp(Spell("end")+"/G", ""),
 		),
-		// ⌃a opens the aspect chooser; the body selector takes ⌃b. Plain
-		// letters were the first choice and were wrong: every letter is
-		// also a time-step or a panel key somewhere, and the modifier is
-		// what keeps a chooser from competing with the keys an operator
-		// uses continuously while reading a chart.
-		Aspects: ctrlBinding(BindingAspects),
-		Bodies:  ctrlBinding(BindingBodies),
-		// Houses is ⌃u and Zodiac is ⌃z. Bubble Tea delivers ⌃z as an ordinary key
-		// and suspends only on a tea.Suspend this program never returns
-		// (TestCtrlZDoesNotSuspend).
-		Houses: ctrlBinding(BindingHouses),
-		Zodiac: ctrlBinding(BindingZodiac),
-		Nodes:  ctrlBinding(BindingNodes),
 		// Enter attaches Details: row navigation moves inside it and it owns
 		// the keyboard until Esc (the specification D12, D18).
 		Attach: key.NewBinding(
@@ -546,8 +509,6 @@ func DefaultKeys() KeyMap {
 		),
 		// ⌃p opens the Keybindings popup at the commands.
 		Actions: key.NewBinding(key.WithKeys("ctrl+p"), key.WithHelp(Spell("ctrl+p"), "")),
-		// ⌃y copies what `, y` copies.
-		Copy: ctrlBinding(BindingCopy),
 	}
 }
 
@@ -635,20 +596,29 @@ const (
 	OwnerAspects
 	OwnerConsole
 	OwnerDetails
-	OwnerSessions
-	OwnerSessionName
 	// OwnerKeybindings is the Keybindings popup, over whatever it was opened
 	// from.
 	OwnerKeybindings
 	// OwnerLog is the Log panel with the keyboard: a mode beside the console,
 	// never the focused panel. Appended so the owners above keep their numbers.
 	OwnerLog
-	// OwnerExperiments is the hidden Experiments popup (`,L p`). Appended so the
-	// owners above keep their numbers.
-	OwnerExperiments
 	// OwnerNodes is the Nodes and Lilith chooser. Appended so the owners above
 	// keep their numbers.
 	OwnerNodes
+	// OwnerSettings is the settings popup (`<leader> c s`). Appended so the
+	// owners above keep their numbers.
+	OwnerSettings
+	// OwnerCommandsKey and OwnerColour are the settings popup's Commands key
+	// and colour choosers. Appended so the owners above keep their numbers.
+	OwnerCommandsKey
+	OwnerColour
+	// OwnerSessions and OwnerSessionName are the sessions list (`<leader> e`)
+	// and its name line. Appended so the owners above keep their numbers.
+	OwnerSessions
+	OwnerSessionName
+	// OwnerMoment is Go to a moment. Appended so the owners above keep their
+	// numbers.
+	OwnerMoment
 )
 
 // Variant is which of an owner's tables is in force: the chart-title popup has
@@ -662,7 +632,4 @@ const (
 	VariantReportSearch
 	// VariantSaveAsk is the save prompt while it asks its first-write question.
 	VariantSaveAsk
-	// VariantNewSessionAsk is the Sessions list while it asks a question: to save the
-	// unnamed session before a new one starts, or to trash a session.
-	VariantNewSessionAsk
 )

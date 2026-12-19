@@ -61,13 +61,13 @@ func TestLesserBodiesAtFarDates(t *testing.T) {
 			note("chart", &LeftOut{Bodies: raw.Unavailable}, err)
 			for _, src := range []TimelineSource{TimelineTransit, TimelineReturn, TimelineSky} {
 				left := &LeftOut{}
-				req := TimelineRequest{Year: when.Year(), Month: time.January, Zone: time.UTC, Houses: recipe.Placidus, Objects: policy, Defaults: defaults, Registry: reg, AspectRegistry: testAspects(t), LeftOut: left,
+				req := TimelineRequest{Clock: testClock, Year: when.Year(), Month: time.January, Zone: time.UTC, Houses: recipe.Placidus, Objects: policy, Defaults: defaults, Registry: reg, AspectRegistry: testAspects(t), LeftOut: left,
 					Natal: &TimelineNatal{When: when, Lon: 4.9, Lat: 52.37, Objects: policy}}
 				_, _, err := ComputeTimeline(ctx, req, []TimelineSource{src}, nil)
 				note("timeline "+src.Switch(), left, err)
 			}
 			left := &LeftOut{}
-			_, err = RunVoidSearch(ctx, VoidRequest{Moment: when, Registry: reg, AspectRegistry: testAspects(t), LeftOut: left}, nil)
+			_, err = RunVoidSearch(ctx, VoidRequest{Clock: testClock, Year: when.Year(), Month: time.January, Registry: reg, AspectRegistry: testAspects(t), LeftOut: left}, nil)
 			note("void", left, err)
 			if call, err := SunPairCall(SunPairRequest{When: when, Lon: 4.9, Lat: 52.37, Other: o, Registry: reg}); err == nil {
 				_, _, err = RunTimelineSearch(ctx, call)

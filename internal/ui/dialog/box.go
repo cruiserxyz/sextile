@@ -41,13 +41,11 @@ type Counter struct {
 }
 
 // Chrome is what the box borrows from its caller to dress the frame: the top
-// edge with the popup's title, the ASCII border for colourless terminals, and
-// the faint rendering of a placeholder. They stay with the panels that share
-// them.
+// edge with the popup's title and the faint rendering of a placeholder. They
+// stay with the panels that share them.
 type Chrome struct {
-	TopEdge     func(width int, title string, frame lipgloss.Color, leftCorner, rightCorner, dash string) string
-	ASCIIBorder lipgloss.Border
-	Dim         func(text string) string
+	TopEdge func(width int, title string, frame lipgloss.Color, leftCorner, rightCorner, dash string) string
+	Dim     func(text string) string
 }
 
 // Box is one centred modal's chrome: a titled frame, a search line, a
@@ -68,10 +66,6 @@ type Box struct {
 	// style: `(Type to filter)`.
 	TopRight string
 
-	// NoInput drops the search line and the rule under it, and gives both
-	// rows to the list: a popup that draws its own filter line has none.
-	NoInput bool
-
 	// Position is the list's `N of M`, drawn into the bottom edge. Nil for a
 	// popup with no list (the forms).
 	Position *Counter
@@ -81,18 +75,10 @@ type Box struct {
 	// Nil: the popup has no list that scrolls.
 	Scroll func(listHeight int) (v pane.Viewport, firstRow int)
 
-	// FilterText is echoed into the search line. The block cursor is the
-	// box's, not the caller's.
-	FilterText string
-
-	// Prompt leads the search line. Empty means "Search: "; a popup whose
-	// list holds one kind of thing names it.
-	Prompt string
-
-	// Hint is one dim line under the search line, for a popup that says a rule
-	// once. It takes a row from the list, as a second input line does, and the
-	// popup's navigation takes the same row from ListHeight.
-	Hint string
+	// Filter draws the one filter form in place of the search line
+	// (filter.go): the note on the top edge, and the rule and the filter
+	// line at the foot while something is typed.
+	Filter *Filter
 
 	// Fit is what the content needs. The box is as wide as the widest line
 	// it draws and as tall as its rows, and no wider or taller, up to what
@@ -102,11 +88,9 @@ type Box struct {
 	// size by a constant, which is the thing this rule removes.
 	Fit Fit
 
-	// Inputs, when set, replaces the search line with one line per entry,
-	// each rendered at the resolved content width: a form's fields
-	// (form.go). The list area gives up one row for each line past the
-	// first, so the most rows the terminal gives the box stay the same.
-	// Nil means the pickers' "Search: " line, echoing FilterText.
+	// Inputs are a form's fields (form.go), one line per entry above a rule,
+	// each rendered at the resolved content width. A box with none has no
+	// line to type into above its content.
 	Inputs []input
 
 	// Zone lets the popup say a message below its content: a blank row, then
@@ -136,11 +120,27 @@ type Box struct {
 	// Zero means one row.
 	KeepRows int
 
-	// Taller is rows added to the list area the terminal gives every popup
-	// (ListHeight), for a popup whose pinned block is longer than that area was
-	// sized for: the box grows with its block and the list keeps its rows. The
-	// popup's own navigation adds the same rows to ListHeight.
-	Taller int
+	// Fixed is the rows of Fit.Rows that do not scroll: a pinned block above the
+	// list, or rows held beside it. The box gives them first. When the
+	// terminal leaves fewer than MinListRows rows for the list after them, the
+	// box takes over the band. The popup's navigation asks ListRows with the
+	// same number.
+	Fixed int
+
+	// Whole says the content cannot scroll (a question, a form's info): when
+	// it needs more rows than the box has, the box takes over the band.
+	Whole bool
+
+	// Wrapped draws the content with its cut text wrapped. It is used only in
+	// a takeover; elsewhere the list callback draws, and cuts as it always did.
+	Wrapped *Wrapped
+}
+
+// Wrapped is a popup's content drawn without cutting: the rows it needs at a
+// width, and the drawing of them.
+type Wrapped struct {
+	Rows func(width int) int
+	Draw func(width, height int) string
 }
 
 // ZoneRows is the rows a message zone with a Foot keeps: the blank row above the
@@ -164,8 +164,10 @@ type Fit struct {
 // input is one input line of a form: the line, and the cells it needs.
 type input struct {
 	// Width is the label, the room to type and the cursor.
-	Width  int
-	Render func(width int) string
+	Width int
+	// Render draws the line at width; wrap says it may take more rows than one
+	// instead of cutting.
+	Render func(width int, wrap bool) string
 }
 
 const (
@@ -186,24 +188,27 @@ const (
 	// one long sentence would make the box as wide as the terminal.
 	ProseWidth = 60
 
-	// modalSideMargin is the columns kept free on each side of a box.
-	modalSideMargin = 2
+	// modalSideMargin is the columns of the panels that stay visible on each
+	// side of a box, in a takeover and out of it.
+	modalSideMargin = 1
+
+	// KeyBarRows is the rows of the key bar. No box covers them: the band a
+	// popup is placed in is every row above.
+	KeyBarRows = 1
+
+	// MinListRows is the fewest rows of a list that a box with rows pinned
+	// beside it may leave to the list before it takes over the band.
+	MinListRows = 5
+
+	// bandMargin is the rows left free above and below a box that is not a
+	// takeover.
+	bandMargin = 1
 
 	// ChromeWidth is what the border and the padding add to the content.
 	ChromeWidth = 2 + 2*modalHPadding
 
 	modalHPadding = 2
 )
-
-// FitProbe is the fit guard's seam (TestEveryPopupFitsItsContent): it
-// takes cells off the content width, to show that the box needed the ones it
-// was given -- narrower by one, something is cut. Zero in the program, always.
-var FitProbe struct {
-	NarrowBy int
-	// Uncapped lifts the terminal's height, so a list that scrolls shows every
-	// row and its widest line can be seen.
-	Uncapped bool
-}
 
 // modalContentCap is the widest content a box can have in this terminal.
 func modalContentCap(termW int) int {
@@ -252,21 +257,19 @@ func SearchLineWidth(prompt string) int {
 // widest line -- the content, or the floor the search line, a form's fields
 // and the frame put under it -- up to what the terminal gives.
 func ContentWidth(b Box, cfg term.Style, termW int) int {
-	prompt := b.Prompt
-	if prompt == "" {
-		prompt = "Search: "
-	}
+	return min(needWidth(b, cfg), modalContentCap(termW))
+}
+
+// needWidth is the content width the box asks for, whatever the terminal gives.
+func needWidth(b Box, cfg term.Style) int {
 	need := max(b.Fit.Width, modalWidthFloor(b, cfg))
-	switch {
-	case b.NoInput:
-	case len(b.Inputs) > 0:
-		for _, in := range b.Inputs {
-			need = max(need, in.Width)
-		}
-	default:
-		need = max(need, SearchLineWidth(prompt), ansi.StringWidth(b.Hint))
+	if b.Filter != nil {
+		need = max(need, filterWidth(b.Filter))
 	}
-	return min(need, modalContentCap(termW))
+	for _, in := range b.Inputs {
+		need = max(need, in.Width)
+	}
+	return need
 }
 
 // Render draws the box around a caller's list. list is called once with
@@ -283,38 +286,50 @@ func Render(b Box, cfg term.Style, termW, termH int, chrome Chrome, list func(wi
 		panic("renderModalBox: a popup must say how wide its content is (modalBox.Fit)")
 	}
 
-	prompt := b.Prompt
-	if prompt == "" {
-		prompt = "Search: "
+	filter := b.Filter
+	if filter != nil {
+		if b.TopRight == "" {
+			b.TopRight = TypeToFilter
+		}
+		// a row of the list shows over the rule and the filter line
+		b.Fit.Rows = max(b.Fit.Rows, footRows+1)
 	}
 
-	contentWidth := ContentWidth(b, cfg, termW)
-	if FitProbe.NarrowBy > 0 {
-		contentWidth = max(contentWidth-FitProbe.NarrowBy, 1)
+	// One rule places every box: it is as wide as its widest line and as tall
+	// as its rows, inside the band above the key bar with a row free above and
+	// below. A box that still does not fit takes the band, less a column of the
+	// panels at each side, and wraps what it would cut.
+	need := needWidth(b, cfg)
+	widthCap := modalContentCap(termW)
+	rows := max(b.Fit.Rows, 1)
+	zoneStatic := 0
+	if b.Zone && b.Foot != "" {
+		zoneStatic = ZoneRows
 	}
-
-	listHeight := ListHeight(termH) + b.Taller
-	if FitProbe.Uncapped {
-		listHeight = 1 << 10
+	cutsWidth := need > widthCap
+	if cutsWidth && b.Wrapped != nil {
+		rows = max(b.Wrapped.Rows(widthCap), 1)
+	}
+	marginRows := Band(termH) - 2*bandMargin - chromeRows(b, len(b.Inputs))
+	tallTake := (b.Fixed > 0 && marginRows-zoneStatic-b.Fixed < MinListRows) ||
+		(b.Whole && rows+zoneStatic > marginRows)
+	takeover := cutsWidth || tallTake
+	contentWidth := min(need, widthCap)
+	if takeover {
+		contentWidth = widthCap
 	}
 
 	var inputLines []string
-	switch {
-	case b.NoInput:
-		listHeight += 2
-	case len(b.Inputs) > 0:
-		for _, in := range b.Inputs {
-			inputLines = append(inputLines, lipgloss.NewStyle().Width(contentWidth).Render(in.Render(contentWidth)))
-		}
-		listHeight = max(listHeight-(len(b.Inputs)-1), 1)
-	default:
-		// A filter longer than the line keeps its tail, where the cursor is.
-		room := max(contentWidth-ansi.StringWidth(prompt)-1, 0)
-		inputLines = []string{lipgloss.NewStyle().Width(contentWidth).Render(prompt + term.CutLeft(b.FilterText, room, cfg) + "█")}
-		if b.Hint != "" {
-			inputLines = append(inputLines, lipgloss.NewStyle().Width(contentWidth).Render(chrome.Dim(term.FitLine(b.Hint, contentWidth, cfg))))
-			listHeight = max(listHeight-1, 1)
-		}
+	for _, in := range b.Inputs {
+		inputLines = append(inputLines, lipgloss.NewStyle().Width(contentWidth).Render(in.Render(contentWidth, takeover)))
+	}
+	inputRows := 0
+	for _, l := range inputLines {
+		inputRows += strings.Count(l, "\n") + 1
+	}
+	avail := Band(termH) - chromeRows(b, inputRows)
+	if !tallTake {
+		avail -= 2 * bandMargin
 	}
 	// The message zone. With a Foot it keeps a blank row and the foot's row from
 	// the moment the box opens (the Bodies box). Without one it keeps nothing:
@@ -334,17 +349,11 @@ func Render(b Box, cfg term.Style, termW, termH int, chrome Chrome, list func(wi
 	}
 	// The content has what the terminal gives it, up to its rows; the zone is
 	// the box's own rows below it.
-	wanted := min(listHeight, max(b.Fit.Rows, 1))
+	wanted := min(rows, max(avail-zoneStatic, 1))
 	total := wanted + zone
-	if !FitProbe.Uncapped {
-		// Never taller than the terminal: the top edge, the input
-		// lines, their rule and the bottom edge are outside the list.
-		chrome := 1 + len(inputLines) + 1
-		if !b.NoInput {
-			chrome++
-		}
-		total = min(total, max(termH-chrome, 1))
-	}
+	// Never taller than the band gives: the top edge, the input lines, their
+	// rule and the bottom edge are outside the list.
+	total = min(total, max(avail, 1))
 	// On a terminal too short for both, the content keeps its rows and the zone
 	// gives way.
 	reserved := min(max(total-wanted, 0), zone)
@@ -383,18 +392,26 @@ func Render(b Box, cfg term.Style, termW, termH int, chrome Chrome, list func(wi
 			contentHeight = total - len(zoneLines)
 		}
 	}
-	sepCh := "─"
-	if cfg.UseASCII() {
-		sepCh = "-"
+	separator := strings.Repeat("─", contentWidth)
+	listHeight := contentHeight
+	if filter != nil {
+		listHeight = FilterWindow(contentHeight, filter.Text)
 	}
-	separator := strings.Repeat(sepCh, contentWidth)
-	listBlock := list(contentWidth, contentHeight)
+	var listBlock string
+	if takeover && b.Wrapped != nil {
+		listBlock = b.Wrapped.Draw(contentWidth, listHeight)
+	} else {
+		listBlock = list(contentWidth, listHeight)
+	}
 	if len(zoneLines) > 0 {
 		listBlock += "\n" + strings.Join(zoneLines, "\n")
 	}
+	if filter != nil && filter.Text != "" {
+		listBlock += "\n" + strings.Join(filterFoot(filter, cfg, contentWidth), "\n")
+	}
 
 	parts := inputLines
-	if !b.NoInput {
+	if len(b.Inputs) > 0 {
 		parts = append(parts, separator)
 	}
 	parts = append(parts, listBlock)
@@ -402,10 +419,6 @@ func Render(b Box, cfg term.Style, termW, termH int, chrome Chrome, list func(wi
 
 	border := lipgloss.RoundedBorder()
 	leftCorner, rightCorner, dash := "╭", "╮", "─"
-	if cfg.UseASCII() {
-		border = chrome.ASCIIBorder
-		leftCorner, rightCorner, dash = "+", "+", "-"
-	}
 	// A popup always owns the keyboard, so its frame is the focus frame.
 	frame := pane.BorderColour(true, cfg)
 	style := lipgloss.NewStyle().
@@ -426,11 +439,11 @@ func Render(b Box, cfg term.Style, termW, termH int, chrome Chrome, list func(wi
 	box := top + "\n" + rest
 
 	if b.Scroll != nil {
-		v, firstRow := b.Scroll(contentHeight)
+		v, firstRow := b.Scroll(listHeight)
 		// The track starts on the list's first row: below the top edge, the
 		// search line and its rule.
-		above := 1 + len(inputLines)
-		if !b.NoInput {
+		above := 1 + inputRows
+		if len(b.Inputs) > 0 {
 			above++
 		}
 		box = pane.WithScrollIndicatorAt(box, v, cfg, true, above+firstRow)
@@ -441,7 +454,11 @@ func Render(b Box, cfg term.Style, termW, termH int, chrome Chrome, list func(wi
 	if cfg.UseColor() {
 		box = boldBottomEdge(box, frame)
 	}
-	return term.PaintGlyphRoom(box)
+	box = term.PaintGlyphRoom(box)
+	if filter != nil && filter.Text != "" {
+		box = withFilterRule(box, cfg)
+	}
+	return box
 }
 
 // withTopRight writes words at the right end of a top edge, ending in a dash
@@ -499,32 +516,41 @@ func messageRows(b Box, contentWidth int, cfg term.Style) []string {
 	return lines
 }
 
-// ListHeight is how many rows the box gives a caller's list at this
-// terminal height.
+// Band is the rows a popup is placed in: every row above the key bar.
+func Band(termH int) int { return max(termH-KeyBarRows, 1) }
+
+// chromeRows is the rows of a box that are not content: the top edge, the
+// input lines, the rule under them and the bottom edge.
+func chromeRows(b Box, inputRows int) int {
+	n := 1 + inputRows + 1
+	if len(b.Inputs) > 0 {
+		n++
+	}
+	return n
+}
+
+// ListHeight is how many rows a box with a search line gives a caller's list
+// at this terminal height: the band, less a row above and below, less the top
+// edge, the search line, its rule and the bottom edge. Rows the box adds
+// itself (a hint line, a foot, a pinned block) come off this number, in ListRows.
 //
 // Navigation needs this number as much as drawing does: scrolling happens when
 // the cursor MOVES, not when the list is painted, so a key handler has to know
-// how tall the window is. Deriving it in one place is what stops the two from
-// drifting apart and putting the cursor outside the window that gets drawn.
+// how tall the window is. Render draws from the same numbers, so the two cannot
+// drift apart and put the cursor outside the window that gets drawn.
 func ListHeight(termH int) int {
-	const (
-		minModalHeight = 14
-		maxModalHeight = 30
-	)
-	modalHeight := max(min(termH-10, maxModalHeight), minModalHeight)
-	// The list has the rows it always had; the box is two rows shorter now it
-	// has no empty row inside its top and bottom edges.
-	contentHeight := modalHeight - 4
-	if contentHeight < 4 {
-		contentHeight = 4
+	return max(Band(termH)-2*bandMargin-4, 1)
+}
+
+// ListRows is the rows of a list that scrolls beside fixed rows that do not
+// (Box.Fixed) and zone rows below it (ZoneRows). With too few left the box
+// takes over the band and the list has the two rows the margin held.
+func ListRows(termH, fixed, zone int) int {
+	rows := ListHeight(termH) - zone - fixed
+	if fixed > 0 && rows < MinListRows {
+		rows += 2 * bandMargin
 	}
-	// search + separator = 2 fixed lines; the rest is list. The row a hint
-	// line used to take is the list's now.
-	listHeight := contentHeight - 2
-	if listHeight < 1 {
-		listHeight = 1
-	}
-	return listHeight
+	return max(rows, 1)
 }
 
 // The popups' names, in their frames' top edges
@@ -534,17 +560,26 @@ const (
 	TitleOpenChart   = "Open chart"
 	TitleNameChart   = "Name this chart"
 	TitleSaveChart   = "Save chart"
+	TitleMoment      = "Go to a moment"
 	TitleBodies      = "Bodies"
 	TitleAspects     = "Aspects"
 	TitleKeybindings = "Keybindings"
 	// The popups reached by a leader sequence or the finders: their frames'
 	// words, named once so the popup's title over each reads the same string.
-	TitleHouses   = "Houses"
-	TitleZodiac   = "Zodiac"
-	TitleNodes    = "Nodes and Lilith"
-	TitleSessions = "Sessions"
-	// TitleExperiments is the hidden popup behind the focused Log (`p`).
-	TitleExperiments = "Experiments"
-	TitleLog         = "Log"
-	TitleLogConsole  = "Log console"
+	TitleHouses = "Houses"
+	TitleZodiac = "Zodiac"
+	TitleNodes  = "Nodes and Lilith"
+
+	// The default choosers, opened from the settings popup (decision 0097).
+	TitleDefaultHouses  = "Default houses"
+	TitleDefaultZodiac  = "Default zodiac"
+	TitleDefaultNodes   = "Default Nodes and Lilith"
+	TitleDefaultAspects = "Default aspects"
+	TitleDefaultBodies  = "Default bodies"
+	// The settings popup's choosers of how Sextile looks and is used.
+	TitleCommandsKey     = "Commands key"
+	TitleFocusColour     = "Focus colour"
+	TitleCursorRowColour = "Cursor row colour"
+	TitleLog             = "Log"
+	TitleLogConsole      = "Log console"
 )

@@ -10,7 +10,8 @@ import (
 
 // searchLackingMemory keeps what searchLacking found, by the files Astrolog
 // named and the objects the search drew: the sky is searched a day at a time,
-// and every day asks the same question.
+// and every day asks the same question. A search over a birth
+// is one call about two dates, so nothing of it is kept.
 var (
 	searchLackingMu     sync.Mutex
 	searchLackingMemory = map[string][]int{}
@@ -40,7 +41,7 @@ func searchLacking(ctx context.Context, c BodyCall, warnings []string) []int {
 	searchLackingMu.Lock()
 	known, ok := searchLackingMemory[key]
 	searchLackingMu.Unlock()
-	if ok {
+	if ok && c.sides == nil {
 		return known
 	}
 	var lacking func(set []int) []int
@@ -68,7 +69,7 @@ func searchLacking(ctx context.Context, c BodyCall, warnings []string) []int {
 		return append(lacking(set[:mid]), lacking(set[mid:])...)
 	}
 	found := lacking(c.Objects)
-	if ctx.Err() == nil {
+	if ctx.Err() == nil && c.sides == nil {
 		searchLackingMu.Lock()
 		searchLackingMemory[key] = found
 		searchLackingMu.Unlock()

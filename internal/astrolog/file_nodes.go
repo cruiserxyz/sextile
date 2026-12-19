@@ -46,7 +46,7 @@ func nodeSwitchAt(toks []string) (at []int, unsure string) {
 	unknownArgs := false
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
-		if t != "" && t[0] == ';' || len(t) >= 2 && strings.IndexByte("-/=_", t[0]) >= 0 && t[1] == ';' {
+		if endsLine(t) {
 			// After a switch of unknown arguments, the `;` may be its argument
 			// and the rest of the line still read.
 			if unknownArgs {
@@ -159,19 +159,6 @@ func FileNodeForm(text string) (form recipe.NodeForm, stated bool) {
 		return recipe.NodesMeanNatural, stated
 	}
 	return recipe.NodesMean, stated
-}
-
-// CommandNodeForm is the form of the Nodes and Lilith a command line as the
-// console shows it casts (argvNodeForm over its words).
-func CommandNodeForm(command string) recipe.NodeForm {
-	words := strings.Fields(command)
-	for i, w := range words {
-		// formatCommand quotes `=` words: '=Yn'.
-		if len(w) >= 2 && w[0] == '\'' && w[len(w)-1] == '\'' {
-			words[i] = w[1 : len(w)-1]
-		}
-	}
-	return argvNodeForm(words)
 }
 
 // argvNodeForm is the form of the Nodes and Lilith an argv casts: the last of

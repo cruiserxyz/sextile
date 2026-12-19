@@ -1,0 +1,93 @@
+# Every package-level variable of internal/screen and below, internal/sitting and internal/ui
+# (TestEveryPackageVariableIsListed, the root-it-deep guard B). A line: <package under internal/>.<name>
+# <kind> <note>. table: nothing writes it (the test refuses a write in its package); seam: a test swaps it;
+# shared: written at run time. A seam or a shared variable says why.
+
+screen.aspectsRenderers  table  aspects_body.go
+screen.bodyFacts  seam  a test sees the cycle each facts call is handed
+screen.CheckRooted  seam  the tests of the screen and the judge check every Update is rooted
+screen.colourCode  table  rules.go
+screen.contentBindings  table  chrome.go
+screen.corePopups  table  popup_register.go
+screen.defaultSetsHeld  shared  Astrolog's default sets, read once per process
+screen.defaultSetsMu  shared  guards Astrolog's default sets, read once per process
+screen.defaultSetsRead  shared  Astrolog's default sets, read once per process
+screen.detailsRefused  table  keys_details.go
+screen.errNoSession  table  chart_open.go
+screen.errNotHeld  table  moon_void.go
+screen.errPairBodiesUnknown  table  scene.go
+screen.exactRelease  table  details_status.go
+screen.floatTitles  table  chart_table.go
+screen.houseForms  table  prefs.go
+screen.idleTimer  seam  a test swaps the prefetch idle timer
+screen.leftStack  table  layout.go
+screen.nameParticles  table  header.go
+screen.counterText  table  rules.go: a counter drawn
+screen.noChartPanels  table  rules.go
+screen.pageOpOf  table  bodies_cursor.go
+screen.panelDigits  table  chrome.go
+screen.panelNames  table  session_focus.go
+screen.questionPoolChanged  table  pool_changes.go
+screen.ringPanels  table  chrome.go
+screen.RuleSkips  table  rules.go: the known breaks the generated sequences pass over, shrink-only
+screen.shippedTemplate  seam  a test swaps the shipped template
+screen.stationCandidates  seam  a test swaps the station candidates
+screen.stationProbe  seam  a test swaps the station probe
+screen.tabChromeDim  table  panels.go
+screen.templatesLoadErr  table  features.go
+screen.timeStepKeys  table  time_step.go
+screen.timelineSearchKey  table  keys_details.go
+screen.timerKinds  table  details_loading.go
+screen.toStatePanel  table  chrome.go
+screen.voidSearch  seam  a test counts the void months asked
+screen.wheelEnd  seam  a test counts the preview's end at quit
+screen.wheelClose  seam  a test counts the closes of the wheel's preview
+screen.wheelOpen  seam  a test counts the presses the preview follows
+screen.wheelPublish  seam  a test stands in for the preview's publish
+screen.wheelRender  seam  a test stands in for Astrolog's wheel picture
+screen.wordmarkText  table  details_status.go
+screen.writeLast  seam  a test makes the write of `last` fail
+screen/ask.errNeverBegan  table  row.go
+screen/ask.inFlight  shared  the asks in flight, counted across Models
+screen/features/choosers.HousePinned  table  finder.go
+screen/features/choosers.closeEither  table  keys.go
+screen/features/choosers.nodeFormNames  table  finder.go
+screen/features/moment.names  table  parts.go
+screen/features/remove.ask  table  remove.go
+screen/features/sessions.askDelete  table  sessions.go
+screen/features/save.ErrEmptySlug  table  write.go
+screen/features/save.beforePlace  seam  a test stops a save before the file is placed
+screen/features/save.errNotTheSaved  table  write.go
+screen/features/save.firstWrite  table  folder.go
+screen/features/save.newFolder  table  folder.go
+screen/features/save.questionButtons  table  folder.go
+screen/features/timeline.plainStyle  table  keys.go
+screen/state.PanicOnInvalid  seam  the tests of the screen and the judge fail on an event the statechart does not know
+sitting.lastID  shared  the last sitting id given, so each is new
+ui/keys.Reserved  table  validate.go
+ui/keys.YankFlashStyle  table  bar.go
+ui/keys.ZodiacNote  table  keybindings.go
+ui/keys.commands  table  commands.go
+ui/keys.footerNamed  table  keyspell.go
+ui/keys.globalOrder  table  keybindings.go
+ui/keys.navigationOrder  table  keybindings.go
+ui/keys.popupCtrl  table  validate.go
+ui/pane.RuleGlyph  table  pane.go
+ui/pane.ThumbGlyph  table  pane.go
+ui/panel.CircledNumerals  table  numerals.go
+ui/panel.HouseQuadrantStrings  table  chart_view.go
+ui/panel.QuadrantsFrame  table  house_display.go
+ui/panel.angularityFrame  table  chart_view.go
+ui/panel.aspectGlyphs  table  chart_view.go
+ui/panel.barRamp  table  speedbar.go
+ui/panel.houseCellSpans  table  chart_view.go
+ui/panel.houseFrameBlank  table  chart_view.go
+ui/panel.presented  table  chart_view.go
+ui/term.ChartDropStyle  table  styles.go
+ui/term.KeyBarStyle  table  styles.go
+ui/term.KeyStyle  table  styles.go
+ui/term.plainPairs  table  plain.go
+ui/term.plainReplacer  table  plain.go
+ui/term.SpeedDirectGradient  table  theme.go
+ui/term.SpeedRetroGradient  table  theme.go
+ui/term.TemplateAsideStyle  table  styles.go

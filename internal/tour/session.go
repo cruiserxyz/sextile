@@ -8,11 +8,10 @@ import (
 )
 
 // Session is the workspace a tour starts from: the tour chart open as the only
-// chart beside Now, selected nowhere. chartsDir is the charts folder that holds
-// ChartFile.
-func Session(chartsDir string) store.Session {
+// chart beside Now, selected nowhere. The chart is ChartFile in the charts folder.
+func Session() store.Session {
 	return store.Session{
-		Folder: store.FolderID(chartsDir),
+		Name: "scratch",
 		Slots: []store.SessionSlot{{
 			Usable: true,
 			Chart: store.SessionChart{

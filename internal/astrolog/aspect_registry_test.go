@@ -152,17 +152,13 @@ func TestParseAspectRegistryReadsTheInForceSet(t *testing.T) {
 // The rename and colour shapes this parser is known to read, each captured from
 // the binary rather than imagined.
 //
-// NOT "every shape `-YAD` can produce" — an earlier version of this comment
-// claimed that and the cross-family reviewer disproved it in one line, because
-// the fields accept a NEWLINE and no fixture table can enumerate free text. The
-// guarantee lives in the two tests below this one instead: an ambiguous row is
+// NOT "every shape `-YAD` can produce": the fields accept a NEWLINE and no
+// fixture table can enumerate free text. The guarantee lives in the two tests below this one instead: an ambiguous row is
 // refused, and a forged row is refused. This table is the set that must READ,
 // and it is a floor rather than a closure.
 //
-// Three review rounds found six defects in this parser, and the first four
-// fixes were each a regex that read the case in front of it and broke on the
-// next. The design that stopped that is in readHARow: enumerate every reading
-// of a row and insist on exactly one. This table is the closed set of shapes it
+// A regex per case reads the case in front of it and breaks on the next, so
+// readHARow enumerates every reading of a row and insists on exactly one. This table is the closed set of shapes it
 // has to survive, and the one below is the set it has to REFUSE.
 //
 // Regenerate with:
@@ -256,11 +252,6 @@ func TestParseAspectRegistrySurvivesEveryRenameShape(t *testing.T) {
 // The fence is the STREAM's grammar rather than the row's: Astrolog walks its
 // own aspect array, so the registry is numbered 1..N contiguously. A forged row
 // is caught by where it sits, not by how it reads.
-//
-// Found by the independent cross-family reviewer, on the re-read of the fix for
-// the previous shape of this same defect — the fourth and last in a chain where
-// each repair read the case in front of it. This one is a different kind of
-// rule, which is why it ends the chain.
 func TestParseAspectRegistryRefusesAForgedRow(t *testing.T) {
 	_, err := ParseAspectRegistry(loadHA(t, "ha-injected.txt"))
 	if err == nil {
@@ -386,7 +377,7 @@ func TestRenamedLettersAreReadAndLettersOutsideTheFormAreNamed(t *testing.T) {
 				_, err = parseCrossAspects(pairLine("Con"), testRegistry(t), bad)
 			default:
 				withClock(t, Clock{})
-				_, err = ParseTimeline(timelineLine("Con"), time.UTC, testRegistry(t), bad)
+				_, err = parseTimeline(timelineLine("Con"), time.UTC, testRegistry(t), bad)
 			}
 			var refused *AspectsRefusedError
 			if !errors.As(err, &refused) || !strings.Contains(refused.Text, `"S:X"`) {

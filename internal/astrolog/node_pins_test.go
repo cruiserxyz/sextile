@@ -123,7 +123,7 @@ func TestEveryCastingCallPinsBothNodeSwitchesLast(t *testing.T) {
 			withFile := *natal
 			withFile.Record = record
 			for name, n := range map[string]*TimelineNatal{"natal": natal, "natal from file": &withFile} {
-				req := TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Natal: n}
+				req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Natal: n}
 				req.Objects.Nodes = form
 				for _, src := range []TimelineSource{TimelineTransit, TimelineSky, TimelineReturn} {
 					call, err := TimelineCall(src, TimelineSegment{Offset: 3600}, req)
@@ -135,7 +135,7 @@ func TestEveryCastingCallPinsBothNodeSwitchesLast(t *testing.T) {
 			}
 
 			// The availability probe pins the mean form, whichever the chart is in.
-			probe, err := probeCall([]int{1, 17, 18})
+			probe, err := probeCall([]int{1, 17, 18}, testClock)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -161,7 +161,7 @@ func TestEveryCastingCallPinsBothNodeSwitchesLast(t *testing.T) {
 // object list to grow past Pluto this test fails and the call must pin the form.
 func TestVoidSearchNeverSearchesTheNodes(t *testing.T) {
 	reg := testRegistry(t)
-	call, err := VoidCall(VoidRequest{Moment: time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC), Registry: reg})
+	call, err := VoidCall(VoidRequest{Clock: testClock, Year: 2026, Month: time.October, Registry: reg})
 	if err != nil {
 		t.Fatal(err)
 	}

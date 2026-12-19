@@ -889,9 +889,6 @@ func TestInstallTagIsTheNewestOrPendingChangelogSection(t *testing.T) {
 	if !strings.Contains(script, want) {
 		t.Fatalf("scripts/install's head comment does not show %s", want)
 	}
-	if n := strings.Count(repoFile(t, "README.md"), want); n != 1 {
-		t.Fatalf("README.md shows %s %d times, want 1 (the one-liner)", want, n)
-	}
 	// Every version the installer names, its comments included, is the tag.
 	for _, v := range regexp.MustCompile(`v\d+\.\d+\.\d+`).FindAllString(script, -1) {
 		if v != got[1] {

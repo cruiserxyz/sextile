@@ -3,12 +3,10 @@ package panel
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/cruiserxyz/sextile/internal/astrologstyle"
-	"github.com/cruiserxyz/sextile/internal/lookup"
 	"github.com/cruiserxyz/sextile/internal/recipe"
 	"github.com/cruiserxyz/sextile/internal/ui/menu"
 	"github.com/cruiserxyz/sextile/internal/ui/pane"
@@ -27,8 +25,6 @@ const BodiesRowFixedWidth = 11 + 1 + 3 + 19
 // colWindow is the run of whole columns a comparing row draws, and how many
 // columns lie hidden on each side of it.
 type colWindow struct{ lo, hi, hiddenL, hiddenR int }
-
-func WholeWindow(n int) colWindow { return colWindow{0, n, 0, 0} }
 
 func digitCount(n int) int { return len(fmt.Sprint(n)) }
 
@@ -85,11 +81,7 @@ func (w colWindow) leftHint(cfg term.Style) string {
 	if w.hiddenL == 0 {
 		return ""
 	}
-	arrow := "‹"
-	if cfg.UseASCII() {
-		arrow = "<"
-	}
-	return hintDress(arrow+fmt.Sprint(w.hiddenL), cfg)
+	return hintDress("‹"+fmt.Sprint(w.hiddenL), cfg)
 }
 
 // rightHint is the trailing cell, with the hint in it: the frame's closing
@@ -98,11 +90,7 @@ func (w colWindow) rightHint(trailing string, cfg term.Style) string {
 	if w.hiddenR == 0 {
 		return trailing
 	}
-	arrow := "›"
-	if cfg.UseASCII() {
-		arrow = ">"
-	}
-	return trailing + hintDress(fmt.Sprint(w.hiddenR)+arrow, cfg)
+	return trailing + hintDress(fmt.Sprint(w.hiddenR)+"›", cfg)
 }
 
 func hintDress(s string, cfg term.Style) string {
@@ -125,13 +113,15 @@ func ColumnRoom(innerWidth int, panelFocused, hasSelections bool, cfg term.Style
 // presentation (cursor, selection marks, column window, focus, size). The Model
 // resolves it; RenderBodies turns it into the panel body.
 type BodiesBag struct {
-	Positions []aspect.Position
+	// NoSpeedLane draws the speed lane blank (HouseOverlay.NoSpeedLane).
+	NoSpeedLane bool
+	Positions   []aspect.Position
 	// Nodes is the form of the Nodes and Lilith the call that cast Positions
 	// carried; the three rows of those objects name it by a letter.
 	Nodes    recipe.NodeForm
 	Cusps    aspect.Cusps
-	Stations map[int]lookup.Station
-	Forced   map[int]lookup.Station
+	Stations map[int]Station
+	Forced   map[int]Station
 	// Lit and LitSGR light one row's name and position (HouseOverlay).
 	Lit        aspect.Object
 	LitSGR     astrologstyle.SGR
@@ -162,10 +152,14 @@ type BodiesBag struct {
 	InnerW, InnerH int
 	Focused        bool
 	Style          term.Style
+	// Source is the command Positions were read from; Evidence, when not nil,
+	// receives a cell for every position drawn whole (provenance.go).
+	Source   string
+	Evidence *[]DrawnCell
 }
 
 func (b BodiesBag) overlay() HouseOverlay {
-	return HouseOverlay{Cusps: b.NatalCusps, Positions: b.NatalPositions, Framed: b.Framed, Stations: b.Stations, Forced: b.Forced, Lit: b.Lit, LitSGR: b.LitSGR, Form: b.HouseForm, MoonLane: b.MoonLane, Nodes: b.Nodes}
+	return HouseOverlay{Cusps: b.NatalCusps, Positions: b.NatalPositions, Framed: b.Framed, Stations: b.Stations, Forced: b.Forced, Lit: b.Lit, LitSGR: b.LitSGR, Form: b.HouseForm, MoonLane: b.MoonLane, Nodes: b.Nodes, NoSpeedLane: b.NoSpeedLane}
 }
 
 // RenderBodies draws the Bodies body: today's rows alone, one column per shown
@@ -179,7 +173,7 @@ func RenderBodies(b BodiesBag) (string, int, pane.Viewport) {
 	}
 	if !b.Comparing {
 		planets, under := bodyRowsFor(b.Positions, b.Cusps, b.BodyStyles, b.Style, b.overlay())
-		return layoutBodyRows(planets, under, b)
+		return layoutBodyRows(planets, under, b, nil)
 	}
 	if !b.ColumnsOK {
 		return "", -1, pane.Viewport{}
@@ -188,7 +182,7 @@ func RenderBodies(b BodiesBag) (string, int, pane.Viewport) {
 	cfg := b.Style
 	var win colWindow
 	win.lo, win.hi, win.hiddenL, win.hiddenR = ColumnWindow(len(b.Columns), b.Focus, ColumnRoom(b.InnerW, b.Focused, b.HasSelections, cfg), b.ColStart)
-	planets, angles := bodyRowsWith(b.Positions, b.Cusps, func(p aspect.Position) string {
+	planets, angles := bodyRowsWith(b.Positions, b.Cusps, cfg.UseASCII(), func(p aspect.Position) string {
 		return FormatColumnRow(p, b.BodyStyles[p.Object], b.Columns, b.Focus, win, cfg, ov)
 	}, func(house int, _ float64, o aspect.Object) string {
 		return formatCuspColumnRow(house, cuspStyle(b.BodyStyles, o), b.Columns, b.Focus, win, cfg, ov.Form)
@@ -200,7 +194,7 @@ func RenderBodies(b BodiesBag) (string, int, pane.Viewport) {
 	if b.Cursor >= allCount {
 		b.Cursor = allCount - 1
 	}
-	return layoutBodyRows(planets, angles, b)
+	return layoutBodyRows(planets, angles, b, &win)
 }
 
 // FormatColumnRow is one comparing row: the body, one column per shown chart,
@@ -208,7 +202,7 @@ func RenderBodies(b BodiesBag) (string, int, pane.Viewport) {
 // Columns are matched to the row's body by identity, never by index.
 func FormatColumnRow(p aspect.Position, styles astrologstyle.BodyRow, cols []BodyColumn, focus int, win colWindow, cfg term.Style, ov HouseOverlay) string {
 	useColor := cfg.UseColor()
-	bodyPart := PositionGlyph(p) + " " + bodyNameCell(p, cfg, ov)
+	glyph, name := glyphCells(p, cfg), bodyNameCell(p, cfg, ov)
 	// The led row of the enter-colour experiment: the name cell and the focused
 	// chart's position take the aspect's colour, the glyph and the rest as ever.
 	lit := useColor && ov.LitSGR != "" && p.Object == ov.Lit
@@ -216,13 +210,14 @@ func FormatColumnRow(p aspect.Position, styles astrologstyle.BodyRow, cols []Bod
 	var b strings.Builder
 	switch {
 	case lit:
-		b.WriteString(RenderSGR(styles.Body, PositionGlyph(p)+" ") + RenderSGR(ov.LitSGR, bodyNameCell(p, cfg, ov)))
+		b.WriteString(RenderSGR(styles.Body, glyph) + RenderSGR(ov.LitSGR, name))
 		position = ov.LitSGR
 	case useColor:
-		b.WriteString(RenderSGR(styles.Body, bodyPart))
+		b.WriteString(RenderSGR(styles.Body, glyph+name))
 	default:
-		b.WriteString(bodyPart)
+		b.WriteString(glyph + name)
 	}
+	b.WriteString(nameRoom(cfg))
 	b.WriteString(win.leftHint(cfg))
 	for i := win.lo; i < win.hi; i++ {
 		b.WriteString(ColumnCell(cols[i], p, i, focus, position, cfg))
@@ -234,11 +229,12 @@ func FormatColumnRow(p aspect.Position, styles astrologstyle.BodyRow, cols []Bod
 	} else {
 		b.WriteString(win.rightHint(" ", cfg))
 	}
-	// The ℞ now sits in each column; the speed bar is its three cells.
-	if IsAngle(p.Object) {
-		b.WriteString("   ")
+	// The ℞ now sits in each column; the speed lane is its three cells, and a
+	// figure, which is never cut, is left out.
+	if _, lane := speedField(p, ov, cfg); ansi.StringWidth(lane) == 3 {
+		b.WriteString(lane)
 	} else {
-		b.WriteString(DropFirstCell(speedField(p, ov, false, useColor)))
+		b.WriteString("   ")
 	}
 	if ov.Active() {
 		natalHouse, liveHouse := ov.Houses(p)
@@ -257,7 +253,7 @@ func FormatColumnRow(p aspect.Position, styles astrologstyle.BodyRow, cols []Bod
 // column shows its chart's cusp.
 func formatCuspColumnRow(house int, styles astrologstyle.BodyRow, cols []BodyColumn, focus int, win colWindow, cfg term.Style, form HouseForm) string {
 	useColor := cfg.UseColor()
-	label := cuspLabel(house)
+	label := cuspLabel(house, cfg) + nameRoom(cfg)
 	var b strings.Builder
 	if useColor {
 		b.WriteString(RenderSGR(styles.Body, label))
@@ -269,8 +265,7 @@ func formatCuspColumnRow(house int, styles astrologstyle.BodyRow, cols []BodyCol
 		c := cols[i]
 		text := strings.Repeat(" ", BodiesColumnWidth-1)
 		if c.Err == nil && c.Cusps.Valid() {
-			signIdx, deg, min := SplitLongitude(c.Cusps[house-1])
-			text = fmt.Sprintf("%s %2d°%02d' ", SignAbbrevString(signIdx), deg, min)
+			text = padCells(positionText(c.Cusps[house-1], cfg), BodiesColumnWidth-1)
 		}
 		b.WriteString(framedCell(text, i, focus, styles.Position, cfg))
 	}
@@ -285,12 +280,8 @@ func formatCuspColumnRow(house int, styles astrologstyle.BodyRow, cols []BodyCol
 	return b.String()
 }
 
-// DropFirstCell removes a velocity field's ℞/space cell, which never carries
-// an escape sequence.
-func DropFirstCell(vel string) string {
-	_, n := utf8.DecodeRuneInString(vel)
-	return vel[n:]
-}
+// nameRoom keeps the columns where the glyph column would put them.
+func nameRoom(cfg term.Style) string { return strings.Repeat(" ", 2-glyphWidth(cfg)) }
 
 // samePosition reports whether p and q are the same object of two charts:
 // Astrolog's own number is the identity.
@@ -310,13 +301,12 @@ func ColumnCell(c BodyColumn, p aspect.Position, idx, focus int, position astrol
 			if !samePosition(q, p) {
 				continue
 			}
-			signIdx, deg, min := SplitLongitude(q.Longitude)
 			// The ℞ (or a space) is the cell right after the minute mark.
 			retro := " "
 			if q.Retrograde() {
 				retro = "℞"
 			}
-			body = fmt.Sprintf("%s %2d°%02d'%s", SignAbbrevString(signIdx), deg, min, retro)
+			body = padCells(positionText(q.Longitude, cfg)+beforeRetro(cfg)+retro, BodiesColumnWidth-1)
 			break
 		}
 	}

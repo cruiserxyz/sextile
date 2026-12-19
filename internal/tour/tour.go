@@ -38,7 +38,6 @@ func ChartText() []byte {
 const Format = `A key file is plain text. Each line is one of:
 
   # a comment            a line that starts with #
-  @session NAME          the session the tour runs in (the unnamed one without it)
   @start DURATION        how long the opening picture rests before the first key (default 1s)
   KEY DURATION           press KEY, then rest DURATION on the picture it makes
 
@@ -58,9 +57,8 @@ type Step struct {
 
 // Script is a parsed key file.
 type Script struct {
-	Session string
-	Start   time.Duration
-	Steps   []Step
+	Start time.Duration
+	Steps []Step
 }
 
 // Total is how long the whole tour plays.
@@ -115,10 +113,7 @@ func (s *Script) directive(line string) error {
 	arg = strings.TrimSpace(arg)
 	switch name {
 	case "@session":
-		if arg == "" {
-			return fmt.Errorf("@session needs a name")
-		}
-		s.Session = arg
+		return fmt.Errorf("@session is not available in this version, a tour runs in the session it starts in")
 	case "@start":
 		d, err := parseRest(arg)
 		if err != nil {
@@ -145,9 +140,6 @@ func parseRest(v string) (time.Duration, error) {
 // Text is the script as a key file, which Parse reads back as the same script.
 func (s Script) Text() string {
 	var b strings.Builder
-	if s.Session != "" {
-		fmt.Fprintf(&b, "@session %s\n", s.Session)
-	}
 	fmt.Fprintf(&b, "@start %s\n", s.Start)
 	for _, st := range s.Steps {
 		fmt.Fprintf(&b, "%s %s\n", SpellKey(st.Key), st.Rest)

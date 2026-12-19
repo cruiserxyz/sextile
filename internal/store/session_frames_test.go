@@ -6,7 +6,6 @@ package store
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,21 +15,18 @@ import (
 
 var frameWhen = time.Date(1995, 3, 20, 10, 0, 0, 0, time.UTC)
 
+// framesFile reads a frames block the way the index reader's frames step does:
+// what it keeps, how many entries it dropped, and why.
 func framesFile(t *testing.T, body string) Session {
 	t.Helper()
-	dir := sessionSandbox(t)
-	writeSessionText(t, dir, "version: 3\nfloating:\n  selected: false\n"+body, 0o644)
-	s, ok, err := LoadSession()
-	if err != nil || !ok {
-		t.Fatalf("LoadSession = %v, %v", ok, err)
-	}
-	return s
+	frames, dropped, notes := parseFrames("version: 1\nfloating:\n  selected: false\n" + body)
+	return Session{Frames: frames, DroppedFrames: dropped, FrameNotes: notes}
 }
 
 const goodEntry = "  - file: good.as\n    when: \"1995-03-20T10:00:00Z\"\n    houses: Koch\n    from: chosen\n"
 
-func TestSessionV3Frames(t *testing.T) {
-	dir := sessionSandbox(t)
+func TestIndexFrames(t *testing.T) {
+	sessionSandbox(t)
 	in := listSession()
 	in.Frames = []FrameRecord{
 		{File: "a.as", When: frameWhen, Houses: recipe.Koch, HasHouses: true, From: FrameFromChosen},
@@ -38,16 +34,16 @@ func TestSessionV3Frames(t *testing.T) {
 		{File: "z.as", When: frameWhen, Zodiac: "sidereal Fagan-Bradley", HasZodiac: true},
 		{Floating: true, Houses: recipe.CarterPolarEquatorial, HasHouses: true, From: FrameFromChosen},
 	}
-	if err := SaveSession(in); err != nil {
+	if err := saveTestIndex(t, in); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "session.yaml"))
+	b, err := os.ReadFile(testIndexPath())
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(b)
-	if !strings.HasPrefix(text, "version: 4\n") || strings.Count(text, "\nframes:\n") != 1 {
-		t.Fatalf("want version 4 and one frames block:\n%s", text)
+	if !strings.HasPrefix(text, "version: 2\n") || strings.Count(text, "\nframes:\n") != 1 {
+		t.Fatalf("want index version 2 and one frames block:\n%s", text)
 	}
 	want := "frames:\n" +
 		"  - file: a.as\n    when: \"1995-03-20T10:00:00Z\"\n    houses: Koch\n    from: chosen\n" +
@@ -57,11 +53,11 @@ func TestSessionV3Frames(t *testing.T) {
 	if !strings.Contains(text, want) {
 		t.Errorf("frames block differs from the spec's order; got:\n%s", text)
 	}
-	got, ok, err := LoadSession()
+	got, ok, err := loadTestIndex(t)
 	if err != nil || !ok {
 		t.Fatalf("reload: %v %v", ok, err)
 	}
-	if got.Version != 4 || got.DroppedFrames != 0 || len(got.Frames) != 4 {
+	if got.Version != IndexVersion || got.DroppedFrames != 0 || len(got.Frames) != 4 {
 		t.Fatalf("Version=%d dropped=%d frames=%d", got.Version, got.DroppedFrames, len(got.Frames))
 	}
 	for i, w := range in.Frames {
@@ -77,7 +73,7 @@ func TestSessionV3Frames(t *testing.T) {
 	}
 }
 
-func TestSessionV3FramesDropsBadEntries(t *testing.T) {
+func TestFramesParserDropsBadEntries(t *testing.T) {
 	bad := map[string]string{
 		"unknown key":      "  - file: x.as\n    when: \"1995-03-20T10:00:00Z\"\n    houses: Koch\n    from: chosen\n    colour: red\n",
 		"unknown system":   "  - file: x.as\n    when: \"1995-03-20T10:00:00Z\"\n    houses: Nonsense\n    from: chosen\n",
@@ -116,7 +112,7 @@ func TestSessionV3FramesDropsBadEntries(t *testing.T) {
 	})
 }
 
-func TestSessionV3FramesFirstWins(t *testing.T) {
+func TestFramesParserFirstEntryWins(t *testing.T) {
 	second := strings.Replace(goodEntry, "Koch", "Equal", 1)
 	cases := map[string]string{
 		"second frames block": "frames:\n" + goodEntry + "frames:\n  - file: other.as\n    when: \"1995-03-20T10:00:00Z\"\n    houses: Koch\n    from: chosen\n",
@@ -139,63 +135,20 @@ func TestSessionV3FramesFirstWins(t *testing.T) {
 	}
 }
 
-func TestV2SessionLoadsWithNoFrameRecordsAndItsOriginalVersion(t *testing.T) {
-	dir := sessionSandbox(t)
-	in := listSession()
-	if err := SaveSession(in); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(filepath.Join(dir, "session.yaml"))
-	text := strings.Replace(string(b), "version: 4\n", "version: 2\n", 1) + "frames:\n" + goodEntry
-	writeSessionText(t, dir, text, 0o644)
-	got, ok, err := LoadSession()
-	if err != nil || !ok {
-		t.Fatalf("LoadSession = %v, %v", ok, err)
-	}
-	if got.Version != 2 || len(got.Frames) != 0 || got.DroppedFrames != 0 || len(got.Slots) != 3 {
-		t.Errorf("Version=%d frames=%d dropped=%d slots=%d, want a plain version-2 read", got.Version, len(got.Frames), got.DroppedFrames, len(got.Slots))
-	}
-}
-
-// C11b: a dropped frames entry makes the file count as refused for
-// the specification C1.
-func TestSessionV3BadFrameIsKeptAside(t *testing.T) {
-	dir := sessionSandbox(t)
-	text := "version: 3\nfloating:\n  selected: false\nframes:\n" + goodEntry + "  - file: x.as\n    when: \"1995-03-20T10:00:00Z\"\n    houses: Nonsense\n    from: chosen\n"
-	path := writeSessionText(t, dir, text, 0o640)
-	s, _, keep, err := LoadSessionKeepingRefused()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Frames) != 1 || keep.Problem != "" || !keptName.MatchString(keep.Kept) {
-		t.Fatalf("frames=%d keep=%+v, want the good record read and the file kept aside", len(s.Frames), keep)
-	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		t.Errorf("session.yaml still exists: %v", err)
-	}
-	// And a clean v3 file is not kept.
-	dir = sessionSandbox(t)
-	writeSessionText(t, dir, "version: 3\nfloating:\n  selected: false\nframes:\n"+goodEntry, 0o640)
-	_, _, keep, err = LoadSessionKeepingRefused()
-	if err != nil || keep.Kept != "" || keep.Problem != "" {
-		t.Errorf("a clean v3 file was kept: %+v %v", keep, err)
-	}
-}
-
 // the specification C6: the record's `zodiac:` is `tropical` or
 // `sidereal <name>`, the name exactly as C2 spells it; anything else drops that
 // field only.
-func TestSessionV3Zodiac(t *testing.T) {
+func TestIndexFrameZodiac(t *testing.T) {
 	t.Run("all eleven are written and read back as C6 spells them", func(t *testing.T) {
-		dir := sessionSandbox(t)
+		sessionSandbox(t)
 		in := listSession()
-		for z := recipe.Zodiac(0); int(z) < recipe.ZodiacCount; z++ {
-			in.Frames = append(in.Frames, FrameRecord{File: fmt.Sprintf("z%d.as", int(z)), When: frameWhen, Zodiac: z.RecordName(), HasZodiac: true})
+		for i, z := range recipe.NamedZodiacs() {
+			in.Frames = append(in.Frames, FrameRecord{File: fmt.Sprintf("z%d.as", i), When: frameWhen, Zodiac: z.RecordName(), HasZodiac: true})
 		}
-		if err := SaveSession(in); err != nil {
+		if err := saveTestIndex(t, in); err != nil {
 			t.Fatal(err)
 		}
-		b, err := os.ReadFile(filepath.Join(dir, "session.yaml"))
+		b, err := os.ReadFile(testIndexPath())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -204,12 +157,12 @@ func TestSessionV3Zodiac(t *testing.T) {
 				t.Errorf("the file lacks %q:\n%s", line, b)
 			}
 		}
-		got, ok, err := LoadSession()
+		got, ok, err := loadTestIndex(t)
 		if err != nil || !ok || got.DroppedFrames != 0 || len(got.Frames) != recipe.ZodiacCount {
 			t.Fatalf("reload: ok=%v err=%v dropped=%d frames=%d", ok, err, got.DroppedFrames, len(got.Frames))
 		}
 		for i, f := range got.Frames {
-			if !f.HasZodiac || f.Zodiac != recipe.Zodiac(i).RecordName() {
+			if !f.HasZodiac || f.Zodiac != recipe.NamedZodiacs()[i].RecordName() {
 				t.Errorf("frame %d came back %+v", i, f)
 			}
 		}
@@ -235,10 +188,10 @@ func TestSessionV3Zodiac(t *testing.T) {
 		sessionSandbox(t)
 		in := listSession()
 		in.Frames = []FrameRecord{{File: "a.as", When: frameWhen, Zodiac: "Lahiri", HasZodiac: true}}
-		if err := SaveSession(in); err != nil {
+		if err := saveTestIndex(t, in); err != nil {
 			t.Fatal(err)
 		}
-		got, _, _ := LoadSession()
+		got, _, _ := loadTestIndex(t)
 		if len(got.Frames) != 0 {
 			t.Errorf("a bare ayanamsa name was written: %+v", got.Frames)
 		}
@@ -270,7 +223,7 @@ func TestNonCanonicalZodiacDropsOnlyTheField(t *testing.T) {
 // A line past the scanner's limit inside the frames block stops the scan:
 // the end is counted and said, instead of the block passing for a complete
 // short one while the records after the line are gone (transfer
-// bugs/20261017T0300Z). LoadSession never gets here, because parseSessionV2
+// bugs/20261017T0300Z). LoadSession never gets here, because parseSession
 // refuses such a file first, so the parser is asked directly.
 func TestFramesBlockEndingEarlyIsSaid(t *testing.T) {
 	long := "  - file: " + strings.Repeat("x", sessionMaxLine+2) + "\n    when: \"1995-03-20T10:00:00Z\"\n    houses: Koch\n    from: chosen\n"

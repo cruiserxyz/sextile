@@ -19,28 +19,28 @@ func TestSkyReadsEachDayAndTakesTheVoidSearchsMarks(t *testing.T) {
 	const (
 		bare   = "Sat 10/ 3/2026  1:10am    Moon (Leo) Sex [Lib] Venus"
 		marked = bare + " (v/c 8:17)"
-		late   = "Sat 10/ 3/2026 11:50pm      Io (Leo) Con (Leo) Europa"
+		late   = "Sat 10/ 3/2026 11:50pm    Moon (Leo) Con (Leo) Europa"
 	)
 	search := func(_ context.Context, call BodyCall) (string, string, error) {
 		argv := call.Argv()
 		command := "astrolog " + strings.Join(argv, " ")
 		switch {
-		case slices.Contains(argv, "-dY"):
+		case slices.Contains(argv, "-dm"):
 			return marked + "\nSun 10/ 4/2026  9:27am    Moon (Leo) --> Virgo\n", command, nil
 		case slices.Contains(argv, "-d") && argv[slices.Index(argv, "-qd")+2] == "3":
 			return bare + "\n" + late + "\n", command, nil
 		}
 		return "", command, nil
 	}
-	rows, _, err := ComputeTimeline(context.Background(),
-		TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t)}, []TimelineSource{TimelineSky}, search)
+	rows, _, err := computeTimeline(context.Background(),
+		TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t), Moon: true}, []TimelineSource{TimelineSky}, search)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rows) != 2 || rows[0].Line != marked || rows[1].Line != late {
-		t.Fatalf("rows =\n%s want the marked Moon row and the late Io row", dumpRows(rows))
+		t.Fatalf("rows =\n%s want the marked Moon row and the late Moon row", dumpRows(rows))
 	}
-	if !strings.Contains(rows[0].Command, " -dY ") || !strings.Contains(rows[1].Command, " -qd 10 3 2026 -d ") {
+	if !strings.Contains(rows[0].Command, " -dm ") || !strings.Contains(rows[1].Command, " -qd 10 3 2026 -d ") {
 		t.Errorf("commands %q and %q, want the void search's and the 3rd's day search's", rows[0].Command, rows[1].Command)
 	}
 }

@@ -52,16 +52,17 @@ func TestValidateReportsACommandKeyTheMainScreenGaveAway(t *testing.T) {
 func TestValidateReportsAPopupCtrlLetter(t *testing.T) {
 	cs := Validate(reg(OwnerBodies, entry(BindingConfirm, "ctrl+e")))
 	wantClash(t, cs, "bodies", "ctrl+e")
-	if cs := Validate(reg(OwnerOpenChart, entry(BindingRename, "ctrl+r"), entry(BindingSessionDelete, "ctrl+d"))); len(cs) != 0 {
-		t.Errorf("rename and delete are allowed: %v", cs)
+	if cs := Validate(reg(OwnerOpenChart, entry(BindingRename, "ctrl+r"))); len(cs) != 0 {
+		t.Errorf("rename is allowed: %v", cs)
 	}
+	wantClash(t, Validate(reg(OwnerOpenChart, entry(BindingClose, "ctrl+d"))), "open chart", "ctrl+d")
 	if cs := Validate(reg(OwnerLog, entry(BindingConfirm, "ctrl+e"))); len(cs) != 0 {
 		t.Errorf("the Log is not a popup: %v", cs)
 	}
 }
 
 func TestValidateReportsTwoRowsWithOneSequence(t *testing.T) {
-	cs := Validate(Registry{Commands: []Command{{Letter: "O", ID: BindingSessions}, {Letter: "O", ID: BindingLogConsole}}})
+	cs := Validate(Registry{Commands: []Command{{Letter: "O", ID: BindingOpenCharts}, {Letter: "O", ID: BindingLogConsole}}})
 	wantClash(t, cs, "commands", "O")
 	if !strings.Contains(cs[0].String(), "O") {
 		t.Errorf("String %q", cs[0])
@@ -69,7 +70,7 @@ func TestValidateReportsTwoRowsWithOneSequence(t *testing.T) {
 }
 
 func TestValidatePassesACapitalAndATwoKeyRow(t *testing.T) {
-	cs := Validate(Registry{Commands: []Command{{Letter: "O", ID: BindingSessions}, {Letter: "c", Then: "d", ID: BindingSaveCity}}})
+	cs := Validate(Registry{Commands: []Command{{Letter: "O", ID: BindingOpenCharts}, {Letter: "c", Then: "s", ID: BindingSettings}}})
 	if len(cs) != 0 {
 		t.Errorf("clashes: %v", cs)
 	}

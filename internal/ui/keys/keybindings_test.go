@@ -88,7 +88,7 @@ func TestKeybindingRowsAreOnceEachAndFaintWhereTheyCannotRun(t *testing.T) {
 	cannot := func(Context) bool { return false }
 	main := []BindingEntry{
 		{ID: BindingSelect, Group: GroupLocal, Binding: key.NewBinding(key.WithKeys(" ")), Title: "Select", Help: true, When: cannot},
-		{ID: BindingZodiac, Group: GroupGlobal, Binding: ctrlBinding(BindingZodiac), Title: "Choose zodiac", Help: true, Palette: true},
+		{ID: BindingZodiac, Group: GroupGlobal, Binding: key.NewBinding(key.WithKeys("ctrl+z")), Title: "Choose zodiac", Help: true, Palette: true},
 		{ID: BindingTimeStepYear, Group: GroupNavigation, Binding: key.NewBinding(key.WithKeys("y", "Y")), Title: "Step a year", Help: true},
 		{ID: BindingTabNext, Group: GroupLocal, Binding: key.NewBinding(key.WithKeys("]"))},
 	}

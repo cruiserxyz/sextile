@@ -88,3 +88,16 @@ func TestReadChartFileHeaderBadDate(t *testing.T) {
 		})
 	}
 }
+
+// Astrolog's calendar: February has 29 days in every year divisible by 4 up to
+// and including 1582, and by the Gregorian rule after it.
+func TestDayInMonthFollowsAstrologsCalendar(t *testing.T) {
+	for _, c := range []struct{ year, month, want int }{
+		{1500, 2, 29}, {1582, 2, 28}, {1600, 2, 29}, {1700, 2, 28}, {2000, 2, 29}, {2026, 2, 28},
+		{-100, 2, 29}, {-4, 2, 29}, {2026, 4, 30}, {2026, 12, 31},
+	} {
+		if got := dayInMonth(c.month, c.year); got != c.want {
+			t.Errorf("dayInMonth(%d, %d) = %d, want %d", c.month, c.year, got, c.want)
+		}
+	}
+}

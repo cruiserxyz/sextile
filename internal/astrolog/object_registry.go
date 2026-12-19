@@ -128,13 +128,6 @@ func allDigits(s string) bool {
 	return s != ""
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 // ObjectRegistry runs `astrolog -R1 -HO` and parses it. The caller reads this
 // ONCE, at startup, before any `-R0` band this program emits — see the
 // command note above, and C5a.

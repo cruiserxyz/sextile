@@ -9,7 +9,7 @@ import (
 	"github.com/cruiserxyz/sextile/internal/recipe"
 )
 
-// session_frames.go is the session file's version-3 `frames:` sequence
+// session_frames.go is the index's `frames:` sequence
 // (the specification C11): one record per chart whose house system or
 // zodiac (the specification C6) or the form of the Nodes and Lilith the operator chose, keyed by the chart file's base name, plus
 // at most one `slot: floating` record. Like `charts:` it is machine-managed
@@ -341,7 +341,7 @@ func parseFrames(text string) (frames []FrameRecord, dropped int, notes []string
 	// rewritten without them at the next quit: the end is counted and said,
 	// like a bad entry (transfer bugs/20261017T0300Z). A line in a later,
 	// unrelated block is not the frames block's problem. LoadSession never
-	// reaches this -- parseSessionV2 refuses such a file first -- so it
+	// reaches this -- parseSession refuses such a file first -- so it
 	// guards the parser itself, kept as a standalone-parser invariant.
 	if err := sc.Err(); err != nil && inBlock && !skipBlock {
 		dropped++

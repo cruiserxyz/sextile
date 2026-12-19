@@ -130,12 +130,13 @@ func TestParsePositions_KeepsAnglesWithZeroLatitude(t *testing.T) {
 
 // Dropping silently is the failure this replaced, so the names must survive for
 // the perimeter to report.
-func TestUnavailableObjectsNamesWhatWasDropped(t *testing.T) {
-	got := unavailableObjects(noDataFixture)
+func TestNoDataObjectsNamesWhatWasDropped(t *testing.T) {
+	reg := testRegistry(t)
+	got := objectNames(noDataObjects(noDataFixture, []int{1, 22, 45, 56}, reg))
 	if len(got) != 2 || got[0] != "Eris" || got[1] != "Io" {
-		t.Fatalf("unavailableObjects = %v, want [Eris Io] in Astrolog's own order", got)
+		t.Fatalf("noDataObjects = %v, want [Eris Io] in Astrolog's own order", got)
 	}
-	if n := unavailableObjects(unnamedPositionsFixture); len(n) != 0 {
-		t.Errorf("unavailableObjects on a healthy chart = %v, want none", n)
+	if n := noDataObjects(unnamedPositionsFixture, []int{1, 2, 12, 20}, reg); len(n) != 0 {
+		t.Errorf("noDataObjects on a healthy chart = %v, want none", n)
 	}
 }

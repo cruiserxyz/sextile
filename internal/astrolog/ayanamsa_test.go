@@ -37,10 +37,7 @@ var wantOffsets = map[recipe.Zodiac]string{
 
 // ayanamsas is the ten, in C2's order.
 func ayanamsas() []recipe.Zodiac {
-	var out []recipe.Zodiac
-	for z := recipe.FaganBradley; int(z) < recipe.ZodiacCount; z++ {
-		out = append(out, z)
-	}
+	out := recipe.NamedZodiacs()[1:]
 	return out
 }
 
@@ -186,7 +183,7 @@ func TestSiderealBandIsNumericAndPinned(t *testing.T) {
 				}
 			}
 			// A timeline search carries the very same band (C10).
-			call, err := TimelineCall(TimelineSky, TimelineSegment{}, TimelineRequest{Year: 2026, Month: 10, Houses: recipe.Placidus, Zodiac: z})
+			call, err := TimelineCall(TimelineSky, TimelineSegment{}, TimelineRequest{Clock: testClock, Year: 2026, Month: 10, Houses: recipe.Placidus, Zodiac: z})
 			if err != nil {
 				t.Fatalf("TimelineCall: %v", err)
 			}
@@ -410,6 +407,14 @@ func TestChartFileZodiacIsTheStartingSetting(t *testing.T) {
 		"=s Lahiri":  "=s Lahiri\n",
 		"=s 0.88":    "=s 0.883208\n",
 		"=s Deluce ": "=s -3.075453\n",
+		"-s":         "-s\n",
+		"-s Lahiri":  "-s Lahiri\n",
+		"=s 2.5":     "=s 2.5\n",
+		"=s -0:30":   "=s -0:30\n",
+		"label -s":   "-zi \"-s\" \"Berlin\"\n",
+		"bare -s":    "-zi -s Berlin\n",
+		"quoted =s":  "\"=s\" 2.5\n",
+		"=s 1:0103":  "=s 1:0103\n",
 	}
 	dir := t.TempDir()
 	paths := map[string]string{}
@@ -447,6 +452,35 @@ func TestChartFileZodiacIsTheStartingSetting(t *testing.T) {
 	}
 	if !sameCast(cast("none", false, recipe.Tropical), cast("_s", false, recipe.Tropical)) {
 		t.Error("a file's _s moved a tropical cast")
+	}
+	// Not chosen, the file's zodiac is what FileZodiac reads, whatever zodiac
+	// the lens would otherwise send: the chart's lens names what Astrolog
+	// casts, a toggle (`-s`, `-s Lahiri`) and an unnamed offset included.
+	// A label "-s" is no switch, and "-0:30" is +0.5 (io.cpp's sign is the
+	// degrees').
+	for name := range variants {
+		set, z := FileZodiac(read[name].Record)
+		if wantSet := name != "none" && name != "label -s" && name != "bare -s"; set != wantSet {
+			t.Fatalf("%s: FileZodiac reads a zodiac switch %v, want %v", name, set, wantSet)
+		}
+		if name == "=s -0:30" && z != recipe.SiderealAt(0.5) {
+			t.Errorf("=s -0:30 reads as %s, want Fagan-Bradley + 0.5", z.Name())
+		}
+		if !set {
+			// No switch: the lens's zodiac is the cast's.
+			for _, lens := range []recipe.Zodiac{recipe.Tropical, recipe.Lahiri} {
+				if !sameCast(cast(name, false, lens), cast("none", true, lens)) {
+					t.Errorf("%s under a %s lens casts unlike %s", name, lens.Name(), lens.Name())
+				}
+			}
+			continue
+		}
+		want := cast("none", true, z)
+		for _, lens := range []recipe.Zodiac{recipe.Tropical, recipe.Lahiri, z} {
+			if !sameCast(cast(name, false, lens), want) {
+				t.Errorf("%s under a %s lens casts unlike its file's %s, as FileZodiac reads it", name, lens.Name(), z.Name())
+			}
+		}
 	}
 	// Chosen: the choice wins over every file.
 	for _, z := range []recipe.Zodiac{recipe.Tropical, recipe.Lahiri, recipe.Deluce} {

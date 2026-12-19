@@ -173,11 +173,7 @@ func ChartsDir() string {
 var devTier = env.Dev
 
 func defaultChartsDir() string {
-	base := os.Getenv("XDG_DATA_HOME")
-	if base == "" {
-		base = filepath.Join(os.Getenv("HOME"), ".local", "share")
-	}
-	return filepath.Join(base, "sextile", "charts")
+	return filepath.Join(dataHome(), "sextile", "charts")
 }
 
 func dirExists(path string) bool {

@@ -13,41 +13,40 @@ import (
 	"testing"
 )
 
-// O5: every writing call of os, syscall and x/sys/unix in a non-test Go file
-// of the module, calls and function values alike, is in this table. The
-// charts folder's are all in originals.go (and the platform move it uses).
-// Every other row writes somewhere that is not a charts folder: the session,
-// preferences, backups, locks, Astrolog's private temp folders, the wheel
-// image, and the test environment. A new site, or one more in a listed file,
-// fails here and must be placed: in the door, or in this table with the place
-// it writes.
+// Every writing call of os, syscall and x/sys/unix in a non-test Go file of
+// the module, calls and function values alike, is in this table. The charts
+// folder's are all in originals.go and the platform move it uses. Every other
+// row writes somewhere else, and says where. A new site, or one more in a
+// listed file, fails here and must be placed: in the door, or in this table.
 //
 // A scan by call site cannot tell where a write in an allowed file lands, and
-// it does not see writes through an *os.File or a helper such as io.Copy; the
-// behaviour tests with the folder snapshot are the other half.
+// it does not see writes through an *os.File, an *os.Root or a helper such as
+// io.Copy; the behaviour tests with the folder snapshot are the other half.
 var allowedWriteSites = map[string]int{
-	"internal/store/originals.go":           22, // the door
-	"internal/store/noreplace_linux.go":     1,  // the door's no-replace move
-	"internal/store/chartfiles.go":          1,  // mkdirAllSynced: private folders and preferences
-	"internal/store/folder.go":              6,  // private folders, named sessions, migrated backups
-	"internal/store/session.go":             3,  // the session file
-	"internal/store/session_keep.go":        8,  // a refused session kept aside
-	"internal/store/named_session.go":       6,  // named sessions and their trash
-	"internal/store/instance_lock.go":       2,  // the lock file
-	"internal/store/last_session.go":        1,  // the last session's record in the state folder
-	"internal/store/clock.go":               1,  // the preferences file's replace
-	"internal/store/store.go":               2,  // preferences
-	"internal/astrolog/private_temp.go":     5,  // Sextile's private temp folder, never TMPDIR, and its base narrowed in a shared folder
+	"internal/store/originals.go":           25, // the door
+	"internal/store/noreplace_linux.go":     1,  // the door's move that replaces nothing
+	"internal/store/chartfiles.go":          1,  // mkdirAllSynced: private folders
+	"internal/store/folder.go":              3,  // private folders
+	"internal/store/lock.go":                1,  // the charts folder's writer lock file; a session's own is made through its root
+	"internal/store/sessionstore.go":        1,  // the folders down to the sessions folder (the session folder itself goes through its root)
+	"internal/store/exchange_linux.go":      1,  // the atomic exchange that commits a session's index, inside its own folder
+	"internal/store/exchange_darwin.go":     1,  // the same on macOS
+	"internal/settings/setall.go":           2,  // settings.toml's replace, in its own folder
+	"internal/settings/write.go":            5,  // the settings folder, its lock and its temporary files
+	"internal/astrolog/private_temp.go":     12, // Sextile's private temp folder, never TMPDIR
+	"internal/astrolog/head_file.go":        3,  // the settings file every call reads, in the private temp folder
+	"internal/astrolog/pool.go":             3,  // a kept Astrolog's settings file and the removal of its folder, in the run's private temp folder
+	"internal/astrolog/poolgate.go":         1,  // the same folder, removed at the end
 	"internal/astrolog/savechart.go":        1,  // a save's private temp folder
 	"internal/astrolog/retitle.go":          2,  // a rename's private temp folder and the guarded copy written into it
 	"internal/astrolog/chartfile.go":        2,  // a read's private copy
+	"internal/astrolog/two_casts.go":        2,  // a comparison's private temp folder and the file cast from it
 	"internal/astrolog/run.go":              2,  // a run's private staging folder
 	"internal/astrolog/image.go":            2,  // the wheel image's temp file
-	"internal/preview/preview.go":           3,  // the wheel image
-	"internal/testenv/testenv.go":           2,  // the test sandbox
+	"internal/preview/preview.go":           6,  // the wheel image, in the private temp folder
+	"internal/testenv/testenv.go":           3,  // the test sandbox
+	"internal/testenv/dir.go":               2,  // a test's own folder
 	"internal/testenv/astrodir/astrodir.go": 3,  // the test sandbox
-	"tools/tour/main.go":                    6,  // the tour tool, never in the program: its own fresh run folder (charts, state) and the pty device
-	"tools/tour/record.go":                  1,  // the tour tool's recording file, a new file only, refused inside a charts folder
 }
 
 // writingOS are the os functions the scan counts.

@@ -2,7 +2,6 @@ package astrolog
 
 import (
 	"context"
-	"os/exec"
 	"testing"
 
 	"github.com/cruiserxyz/sextile/internal/astrologstyle"
@@ -126,9 +125,7 @@ func TestEarthIsAStyleKeyTheZeroObjectIsNot(t *testing.T) {
 // so each of the seven objects has a style and the two that share a label have
 // their own.
 func TestRunColoursEveryObject(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary integration test")
-	}
+	needAstrolog(t)
 	asked := []int{1, 2, 13, 19, 22, 58, 66}
 	argv := []string{"-qj", "2451545.5", "-zl", "0", "52", "-z", "0", "-R0", "1", "2", "13", "19", "22", "58", "66"}
 	out, err := RunPositionsProbing(context.Background(), testCallFor(argv, asked...))

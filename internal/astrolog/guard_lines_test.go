@@ -152,3 +152,118 @@ func TestTheListReadsTheCompactMinutesAndSeconds(t *testing.T) {
 		}
 	}
 }
+
+// Astrolog ends a line at `-;`, in any of its prefixes, wherever a switch could
+// stand: what follows is a comment to the guard too. As a switch's argument it
+// is text.
+func TestGuardEndsALineAtAstrologsCommentSwitch(t *testing.T) {
+	needAstrolog(t)
+	head := "@AI800\n-qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N\n"
+	for _, tc := range []struct{ line, record string }{
+		{"-c Koch -; note", "-c Koch"},
+		{"-c Koch /;note =s Lahiri", "-c Koch"},
+		{"=s Lahiri -;", "=s Lahiri"},
+		{"=s :; note", "=s"},
+		{"-c3 :; note", "-c3"},
+		{"-;note =s Lahiri", ""},
+		{"=Yt -; =s Lahiri", ""},
+		{`-zi "Anna" "-;" -c Koch`, "-zi Anna -; -c Koch"},
+	} {
+		info, err := ResolveChartBytes(context.Background(), []byte(head+tc.line+"\n"), "c.as")
+		if err != nil {
+			t.Errorf("%q: %v", tc.line, err)
+			continue
+		}
+		got := strings.Join(InlineRecord(info.Record)[9:], " ")
+		if got != tc.record {
+			t.Errorf("%q: the record holds %q, want %q", tc.line, got, tc.record)
+		}
+	}
+}
+
+// After a display switch, `-;` may be that switch's value and the rest of the
+// line still read. The guard leaves the line out, and the comparison with the
+// file as written refuses the other chart.
+func TestACommentSwitchThatIsAValueHidesNoOtherChart(t *testing.T) {
+	needAstrolog(t)
+	for _, end := range []string{"-;", "/;", ";"} {
+		src := "@AI800\n-qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N\n-Yj Sun Sun " + end + " =h\n"
+		_, err := ResolveChartBytes(context.Background(), []byte(src), "c.as")
+		var refused *ChartRefused
+		if !errors.As(err, &refused) || refused.Line != 3 {
+			t.Errorf("%q: %v, want a refusal of line 3", src, err)
+		}
+	}
+}
+
+// Astrolog drops a byte 0xff that ends a line; Sextile's copy holds none, at
+// the end of the file too, and says the title and place without it.
+func TestGuardDropsAStrayByte255AtTheEndOfALine(t *testing.T) {
+	needAstrolog(t)
+	for _, end := range []string{"\xff\n", "\xff\r\n", "\xff", "\xff\n=Yt\n", "\n=Yt\n\xff"} {
+		for _, place := range []string{"Berlin", `"Berlin`} {
+			text := "@AI800\n-qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N\n-zi Anna " + place + end
+			info, err := ResolveChartBytes(context.Background(), []byte(text), "c.as")
+			if err != nil {
+				t.Errorf("%q: %v", text, err)
+			} else if info.PlaceLabel != "Berlin" || strings.Contains(info.Record, "\xff") {
+				t.Errorf("%q: the place is %q in the record %q", text, info.PlaceLabel, info.Record)
+			}
+		}
+	}
+}
+
+// Only 0xff is stray: a name that ends in another byte from an old code page,
+// or in U+FFFD, keeps it.
+func TestGuardKeepsTheLastLetterOfAName(t *testing.T) {
+	for _, place := range []string{"Orl\xe9", "Ha\xfe", "Ha\ufffd", "Hay"} {
+		line := "-zi Anna " + place
+		kept, _, err := GuardChartFile("@AI800\n-qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N\n" + line + "\xff\n")
+		if err != nil || !strings.HasSuffix(kept, "\n"+line+"\n") {
+			t.Errorf("%q: kept %q (%v)", line, kept, err)
+		}
+	}
+}
+
+// `-c3` takes a digit and no word: Astrolog reads the word after it as a switch
+// of its own (`Lahiri` as `-L`), so the file is refused and not read as an
+// offset.
+func TestGuardRefusesAWordAfterTheHouseMethod(t *testing.T) {
+	_, _, err := GuardChartFile("@AI800\n-qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N\n-c3 Lahiri\n")
+	if refused := (*ChartRefused)(nil); !errors.As(err, &refused) || refused.Switch != "-c3" {
+		t.Errorf("%v, want a refusal naming -c3", err)
+	}
+}
+
+// A title or a place is text wherever Astrolog takes one, also when it reads
+// like a switch the runner refuses.
+func TestALabelThatReadsLikeASwitchIsCast(t *testing.T) {
+	needAstrolog(t)
+	for _, record := range []string{
+		"-qc Jun 1 1990 16:30 DT 1E 4:53E 52:22N -i -b\n",
+		"-qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N\n-zj -i -b\n",
+		"-qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N\n/zi -i -b\n",
+		"/qc Jun 1 1990 16:30 DT 1E 4:53E 52:22N -i -b\n",
+		"/qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N\n",
+		// the house system's argument reads like a switch with labels
+		"-qb Jun 1 1990 16:30 DT 1E 4:53E 52:22N -c -zj\n-zi -i -b\n",
+	} {
+		info, err := ResolveChartBytes(context.Background(), []byte("@AI800\n"+record), "c.as")
+		if err != nil {
+			t.Errorf("%q does not open: %v", record, err)
+			continue
+		}
+		if err := validateArgv(InlineRecord(info.Record)); err != nil {
+			t.Errorf("%q: %v", record, err)
+		}
+	}
+	// The same words in a switch's place, or a number's, are still refused.
+	for _, argv := range [][]string{
+		{"-qc", "Jun", "1", "1990", "16:30", "DT", "1E", "4:53E", "52:22N", "A", "B", "-b"},
+		{"-qb", "Jun", "1", "1990", "16:30", "DT", "1E", "4:53E", "-b"},
+	} {
+		if err := validateArgv(argv); !errors.Is(err, ErrUnsafeArgv) {
+			t.Errorf("%q: %v, want a refusal", argv, err)
+		}
+	}
+}

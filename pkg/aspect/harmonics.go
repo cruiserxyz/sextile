@@ -22,6 +22,7 @@ import "math"
 // The second return is false for an angle that belongs to no family within
 // maxHarmonic — which, for a registry Astrolog itself tops out at the 11th
 // harmonic, should not happen, and is reported rather than guessed.
+// derivation: aspect.circle-division
 func CircleDivision(deg float64) (int, bool) {
 	if deg < 0 || deg > 360 {
 		return 0, false
@@ -81,6 +82,7 @@ const (
 )
 
 // Families returns the five in display order.
+// derivation: aspect.families
 func Families() []Family {
 	return []Family{FamilyPtolemaic, FamilyMajor, FamilyHardMinor, FamilyHarmonic, FamilyAll}
 }

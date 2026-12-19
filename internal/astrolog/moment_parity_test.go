@@ -95,7 +95,7 @@ func TestFileChartIsTheFilesChartToTheArcSecond(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			argv, temps, _, err := emitPrefix(spec, true, true)
+			argv, temps, _, err := emitPrefix(spec, true, true, Clock{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -166,15 +166,15 @@ func TestFileZodiacIsTheZodiacAstrologCast(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		set, sidereal, offset := FileZodiac(guarded)
+		set, zodiac := FileZodiac(guarded)
 		if !set {
 			continue
 		}
 		checked++
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			named := []string{"_s"}
-			if sidereal {
-				named = []string{"=s", OffsetArg(offset)}
+			named, ok := ZodiacSwitches(zodiac)
+			if !ok {
+				t.Fatalf("FileZodiac's %v has no switches", zodiac)
 			}
 			truth := parityRead(t, runAstrolog(t, "-i", path, "=b0", "=Yt", "-v"), "")
 			ours := parityRead(t, runAstrolog(t, append(append([]string{"-i", path}, named...), "=b0", "=Yt", "-v")...), "")
@@ -183,7 +183,7 @@ func TestFileZodiacIsTheZodiacAstrologCast(t *testing.T) {
 			}
 			for k, want := range truth {
 				if ours[k] != want {
-					t.Errorf("%s: under FileZodiac's %v %v, %q; Astrolog reading the file, %q", k, sidereal, offset, ours[k], want)
+					t.Errorf("%s: under FileZodiac's %v, %q; Astrolog reading the file, %q", k, zodiac, ours[k], want)
 				}
 			}
 		})

@@ -1,8 +1,17 @@
 # Security
 
-Fixes go into the newest release of Sextile. Earlier releases get none.
+Only the latest release of Sextile receives security fixes. Earlier releases receive no backports.
 
-To report a weakness, use **Report a vulnerability** on the Security tab of this repository. The report is
-private. Do not open a public issue for it.
+**Report a vulnerability privately**
 
-Never attach a real person's birth data. A chart file that you made up shows the same weakness.
+1. Open the **Security** tab of this repository.
+2. Choose **Report a vulnerability**.
+3. Describe the affected version, the steps needed to reproduce the problem and its consequences.
+
+The report is private. Do not disclose a vulnerability in a public issue or pull request.
+
+**Protect personal data**
+
+Never include a real person's birth data in a security report. Use an invented chart to demonstrate the problem.
+
+Check chart files, screenshots, logs and copied Astrolog commands before attaching them. They can contain names, dates, times and places.

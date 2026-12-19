@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -38,7 +39,10 @@ func stripHookPrefix(argv []string) ([]string, error) {
 	if len(argv) < 2 || argv[0] != "-YQ" || argv[1] != "0" {
 		return nil, errors.New("argv does not start with -YQ 0")
 	}
-	rest := argv[2:]
+	rest, err := headFileWords(argv[2:])
+	if err != nil {
+		return nil, err
+	}
 	if len(rest) < len(hostBand) || !slices.Equal(rest[:len(hostBand)], hostBand) {
 		return nil, errors.New("argv does not carry the host band right after -YQ 0")
 	}
@@ -46,13 +50,56 @@ func stripHookPrefix(argv []string) ([]string, error) {
 	if len(rest) < len(band) || !slices.Equal(rest[:len(band)], band) {
 		return nil, errors.New("argv does not carry every hook clear, in order, after the host band")
 	}
-	return rest[len(band):], nil
+	rest = rest[len(band):]
+	if len(rest) < len(objectBand) || !slices.Equal(rest[:len(objectBand)], objectBand) {
+		return nil, errors.New("argv does not carry the object band after the hook clears")
+	}
+	return rest[len(objectBand):], nil
 }
 
-// hookBandCommandWords is the band as it appears in a recorded command line.
+// headFileWords is rest with Sextile's own file, when it starts with `-i` and
+// the file, put back as the words the file holds, which must be CallHead's
+// after -YQ 0 exactly; rest as it is otherwise.
+func headFileWords(rest []string) ([]string, error) {
+	if len(rest) < 2 || rest[0] != "-i" || !strings.HasPrefix(filepath.Base(rest[1]), HeadFilePrefix) {
+		return rest, nil
+	}
+	name, err := HeadFileName()
+	if err != nil {
+		return nil, err
+	}
+	if filepath.Base(rest[1]) != name {
+		return nil, fmt.Errorf("the call loads head file %s, not %s", rest[1], name)
+	}
+	got, err := os.ReadFile(rest[1])
+	if err != nil {
+		return nil, fmt.Errorf("the head file: %w", err)
+	}
+	if words, err := fileWords(got); err != nil || !slices.Equal(words, CallHead()[2:]) {
+		return nil, fmt.Errorf("the head file %s does not give CallHead's words", rest[1])
+	}
+	return append(slices.Clone(CallHead()[2:]), rest[2:]...), nil
+}
+
+// headExpanded is argv with Sextile's own head file put back as its words:
+// -YQ 0 and CallHead's words where the call loaded the file.
+func headExpanded(t *testing.T, argv []string) []string {
+	t.Helper()
+	if len(argv) < 2 || argv[0] != "-YQ" || argv[1] != "0" {
+		return argv
+	}
+	rest, err := headFileWords(argv[2:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(slices.Clone(argv[:2]), rest...)
+}
+
+// hookBandCommandWords is the head after -YQ 0 as it appears in a recorded
+// command line: Sextile's own file, or the band inline.
 func hookBandCommandWords() []string {
 	var out []string
-	for _, w := range CallHead()[2:] {
+	for _, w := range callHead(context.Background())[2:] {
 		out = append(out, shellQuote(w))
 	}
 	return out
@@ -114,7 +161,7 @@ func TestEveryCallClearsHooks(t *testing.T) {
 	}
 	for i, c := range calls {
 		want := append(CallHead(), c.own...)
-		if !reflect.DeepEqual(records[i], want) {
+		if got := headExpanded(t, records[i]); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: the process received %q, want -YQ 0, the band, then %q", c.name, records[i], c.own)
 		}
 		for _, a := range records[i] {
@@ -233,8 +280,9 @@ func TestRecordedCommandIncludesHookClears(t *testing.T) {
 		if want := formatCommand(path, records[i]); got != want {
 			t.Errorf("spawn %d: command %q is not what ran, %q", i, got, want)
 		}
-		if !strings.Contains(got, " -YQ 0 ") || !strings.Contains(got, " '-~g' '' '-~a' '' ") {
-			t.Errorf("spawn %d: command %q does not show the clears", i, got)
+		// the command names the head file, which holds the clears
+		if whole := formatCommand(path, headExpanded(t, records[i])); !strings.Contains(whole, " -YQ 0 ") || !strings.Contains(whole, " '-~g' '' '-~a' '' ") {
+			t.Errorf("spawn %d: command %q does not carry the clears", i, got)
 		}
 	}
 }
@@ -256,7 +304,7 @@ var (
 func hookTimelineRequest() TimelineRequest {
 	// JD 2461156.0 is 9611 days after J2000 noon.
 	when := time.Date(2000, 1, 1, 12, 0, 0, 0, time.UTC).Add(9611 * 24 * time.Hour)
-	return TimelineRequest{
+	return TimelineRequest{Clock: testClock,
 		Year: 2026, Month: time.June, Zone: time.UTC, Defaults: measuredSets,
 		Natal:   &TimelineNatal{When: when, Lon: hookSingle.Lon, Lat: hookSingle.Lat},
 		Houses:  recipe.WholeSign,
@@ -415,14 +463,14 @@ func TestHostHooksCannotMoveTheChart(t *testing.T) {
 		c, _ := rawAstrolog(t, tlCall.Argv())
 		useDataDir(t, only)
 		h, _ := rawAstrolog(t, tlCall.Argv())
-		rc, errc := ParseTimeline(c, time.UTC, testRegistry(t), testAspects(t))
+		rc, errc := parseTimeline(c, time.UTC, testRegistry(t), testAspects(t))
 		if errc != nil || len(rc) == 0 {
 			t.Fatalf("clean timeline parsed %d rows, err %v", len(rc), errc)
 		}
 		if !strings.Contains(h, "Transits during") {
 			t.Fatalf("the hostile -t run printed no search header, so it never searched: %q", h)
 		}
-		rh, errh := ParseTimeline(h, time.UTC, testRegistry(t), testAspects(t))
+		rh, errh := parseTimeline(h, time.UTC, testRegistry(t), testAspects(t))
 		if errh != nil {
 			t.Fatalf("hostile timeline: %v", errh)
 		}
@@ -699,7 +747,7 @@ func TestHookClearBandReturnsIndependentArgv(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := 2 + len(hostBand)
-	if got := rawArgvRecords(t, argvLog)[0]; !slices.Equal(got[at:at+len(want)], want) {
+	if got := headExpanded(t, rawArgvRecords(t, argvLog)[0]); !slices.Equal(got[at:at+len(want)], want) {
 		t.Errorf("a caller's edit reached the launch: %q", got[:6])
 	}
 }
@@ -746,7 +794,7 @@ func TestWarningErrorCarriesNoChartOutput(t *testing.T) {
 	if out != "" {
 		t.Errorf("RunTimelineSearch returned the refused call's stdout: %q", out)
 	}
-	_, _, err = ComputeRawReport(ctx, hellenisticSpec(t), recipe.ChartRawReport())
+	_, _, err = computeRawText(ctx, hellenisticSpec(t), recipe.ChartRawReport())
 	check("ComputeRawReport", err)
 }
 
@@ -790,7 +838,7 @@ func TestRunAspectWarningReturnsNoChart(t *testing.T) {
 // N8: a raw Details report that warns returns no report.
 func TestRawReportWarningReturnsNoReport(t *testing.T) {
 	warnShim(t, "echo 'REPORT BODY'; echo 'line one' >&2; echo 'line two' >&2")
-	report, command, err := ComputeRawReport(context.Background(), hellenisticSpec(t), recipe.ChartRawReport())
+	report, command, err := computeRawText(context.Background(), hellenisticSpec(t), recipe.ChartRawReport())
 	if !errors.Is(err, ErrAstrologWarned) {
 		t.Fatalf("err = %v, want ErrAstrologWarned", err)
 	}

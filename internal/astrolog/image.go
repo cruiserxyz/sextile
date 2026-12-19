@@ -34,7 +34,7 @@ func RenderWheelImage(ctx context.Context, spec recipe.ChartSpec, render recipe.
 // 12). The commands come back on failure too: a render that went wrong is
 // still a command somebody may need to read.
 func RenderWheelImageCommands(ctx context.Context, spec recipe.ChartSpec, render recipe.RenderSpec) ([]byte, []string, error) {
-	plan, err := Compile(spec, recipe.WheelImage{Render: render})
+	plan, err := CompileAt(spec, recipe.WheelImage{Render: render}, ClockOf(ctx))
 	if err != nil {
 		return nil, nil, fmt.Errorf("astrolog: RenderWheelImage: %w", err)
 	}

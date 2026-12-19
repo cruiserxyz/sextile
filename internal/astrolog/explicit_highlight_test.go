@@ -120,9 +120,7 @@ func TestExplicitHighlightOfNothingDrawnIsPlain(t *testing.T) {
 // cannot be read back, but they carry the same band, and the band is the whole
 // claim. Skipped when astrolog is not on PATH so the suite stays hermetic.
 func TestExplicitCompositeAgainstLiveAstrolog(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH; skipping live-binary composite test")
-	}
+	needAstrolog(t)
 
 	base := []string{"-qj", "2446232.000000", "-zl", "11:34E", "48:08N", "-c", "14"}
 	cases := []struct {

@@ -82,7 +82,7 @@ func TestNewChartSpec_RejectsBadInputs(t *testing.T) {
 		{"zero JD", MomentAtPlace{JD: 0, Lon: 0, Lat: 0}, WholeSign, Tropical},
 		{"lat out of range", MomentAtPlace{JD: 1, Lon: 0, Lat: 91}, WholeSign, Tropical},
 		{"unknown house", MomentAtPlace{JD: 1, Lon: 0, Lat: 0}, HouseSystem(99), Tropical},
-		{"unknown zodiac", MomentAtPlace{JD: 1, Lon: 0, Lat: 0}, WholeSign, Zodiac(99)},
+		{"unknown zodiac", MomentAtPlace{JD: 1, Lon: 0, Lat: 0}, WholeSign, Zodiac{id: 99}},
 		{"nil source", nil, WholeSign, Tropical},
 	}
 	for _, c := range cases {

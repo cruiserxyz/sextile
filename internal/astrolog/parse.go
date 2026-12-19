@@ -123,8 +123,9 @@ const applyingMarker = "a"
 //
 // The LEFT body (group 1, truncated to 7 chars) is from the first chart, the
 // RIGHT body (group 3, full name, after "with") from the second — membership is
-// POSITIONAL, not encoded by the (paren)/[bracket] sign tags (those mark direct
-// vs retrograde and are discarded). The right body may abut "- orb" with no
+// POSITIONAL, not encoded by the (paren)/[bracket]/<angle> sign tags (those
+// mark direct, retrograde and no speed, charts2.cpp: a Krusinski cusp, or a
+// body the chart did not compute, and are discarded). The right body may abut "- orb" with no
 // space (a fixed-width field, as in line 22), so its capture is non-greedy up to
 // "- orb". Groups: leftBody, aspect, rightBody, orbMarker, orbDeg, orbMin,
 // power. The orb marker is `a`/`s` under -aa (see aspectLinePat), `+`/`-`
@@ -132,7 +133,7 @@ const applyingMarker = "a"
 // (?m) so ^ anchors each line: parseCrossAspects matches per split line (where
 // it is a no-op), while checkCrossAspectSanity matches against the whole stdout.
 var crossAspectLinePat = regexp.MustCompile(
-	`(?m)^\s*\d+:\s+(.+?)\s+[\(\[][A-Z][a-z]{2}[\)\]]\s+(` + astrologstyle.AspectLetters + `)\s+with\s+[\(\[][A-Z][a-z]{2}[\)\]]\s*(.+?)\s*-\s+orb:\s+([+-as])\s*(\d+)[^0-9](\d+)'\s+-\s+power:\s+([0-9.]+)`,
+	`(?m)^\s*\d+:\s+(.+?)\s+[\(\[<][A-Z][a-z]{2}[\)\]>]\s+(` + astrologstyle.AspectLetters + `)\s+with\s+[\(\[<][A-Z][a-z]{2}[\)\]>]\s*(.+?)\s*-\s+orb:\s+([+-as])\s*(\d+)[^0-9](\d+)'\s+-\s+power:\s+([0-9.]+)`,
 )
 
 // parseCrossAspects extracts cross-aspects from astrolog's -r0/-rt -aa output.
@@ -186,60 +187,33 @@ func isNoDataRow(m []string) bool {
 		(m[11] == "+0.000" || m[11] == "-0.000") // zero velocity
 }
 
-// unavailableObjects names every body Astrolog reported with the no-data
-// sentinel, in the order it printed them, deduplicated. It is what lets the UI
-// say which objects it dropped instead of leaving the operator to notice a row
-// that never appeared.
-func unavailableObjects(stdout string) []string {
-	stdout = astrologstyle.StripSGR(stdout)
-	var out []string
-	seen := map[string]bool{}
-	for _, line := range strings.Split(stdout, "\n") {
-		m := bodyPositionPat.FindStringSubmatch(line)
-		if m == nil || !isNoDataRow(m) {
-			continue
-		}
-		name := strings.TrimSpace(m[1])
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
-		out = append(out, name)
-	}
-	return out
+// bodyRow is one body row of a positions chart and the object it is.
+type bodyRow struct {
+	object aspect.Object
+	fields []string // bodyPositionPat's groups
 }
 
-// parsePositions extracts body positions from astrolog's default chart output.
-//
-// Astrolog prints one row per object asked for, in ascending object number,
-// and the row's own label is only four characters (Titan and Titania both
-// print `Tita`), so a row takes its identity from its place: the printed rows
-// are zipped with asked, sorted ascending and without repeats, BEFORE the
-// no-data rows are dropped (an absent object still prints one). A count that
-// differs is an error naming what was asked, never a guessed identity.
-//
-// Two kinds of row do NOT become a position, and they are different:
-//
-//   - A row at the no-data sentinel is DROPPED. It has an identity but no
-//     position, because this Astrolog has no ephemeris file for it.
-//     unavailableObjects names those so the perimeter can say so.
+// bodyRows reads the body rows of a positions chart. Astrolog prints one row
+// per object asked for, in ascending object number, and the row's own label is
+// only four characters (Titan and Titania both print `Tita`), so a row takes
+// its identity from its place: the printed rows are zipped with asked, sorted
+// ascending and without repeats (an absent object still prints one). A count
+// that differs is an error naming what was asked, never a guessed identity.
 //
 // A line that does not match the body-position pattern at all is not a body row
 // and is skipped.
-func parsePositions(stdout string, asked []int, reg aspect.Registry) ([]aspect.Position, error) {
-	stdout = astrologstyle.StripSGR(stdout)
+func bodyRows(stdout string, asked []int, reg aspect.Registry) ([]bodyRow, error) {
 	nums := askedNumbers(asked)
-	var rows [][]string
-	for _, line := range strings.Split(stdout, "\n") {
+	var rows []bodyRow
+	for _, line := range strings.Split(astrologstyle.StripSGR(stdout), "\n") {
 		if m := bodyPositionPat.FindStringSubmatch(line); m != nil {
-			rows = append(rows, m)
+			rows = append(rows, bodyRow{fields: m})
 		}
 	}
 	if len(rows) != len(nums) {
 		return nil, fmt.Errorf("astrolog: positions: %d rows printed for %d objects asked (%s)", len(rows), len(nums), joinNumbers(nums))
 	}
-	var positions []aspect.Position
-	for i, m := range rows {
+	for i, r := range rows {
 		object, ok := reg.ByNumber(nums[i])
 		if !ok {
 			return nil, fmt.Errorf("astrolog: positions: object %d is not in Astrolog's object list", nums[i])
@@ -249,9 +223,45 @@ func parsePositions(stdout string, asked []int, reg aspect.Registry) ([]aspect.P
 		// and a label that resolves to a different object means the rows are not
 		// in the order asked. A label that resolves to nothing (Titan and
 		// Titania both print `Tita`) stays governed by place.
-		if printed, ok := reg.ByCut(m[1], 4); ok && printed.Number != object.Number {
+		if printed, ok := reg.ByCut(r.fields[1], 4); ok && printed.Number != object.Number {
 			return nil, fmt.Errorf("astrolog: positions: row %d reads %s, asked %s (the host sorts its objects, and Sextile reads rows by their order)", i+1, printed.Name, object.Name)
 		}
+		rows[i].object = object
+	}
+	return rows, nil
+}
+
+// noDataObjects is every object Astrolog printed with the no-data sentinel, in
+// the order it printed them: what lets the UI say which objects were left out
+// instead of leaving the operator to notice a row that never appeared. Nil
+// for an output that is not a positions chart of the objects asked.
+func noDataObjects(stdout string, asked []int, reg aspect.Registry) []aspect.Object {
+	rows, err := bodyRows(stdout, asked, reg)
+	if err != nil {
+		return nil
+	}
+	var out []aspect.Object
+	for _, r := range rows {
+		if isNoDataRow(r.fields) {
+			out = append(out, r.object)
+		}
+	}
+	return out
+}
+
+// parsePositions extracts body positions from astrolog's default chart output.
+//
+// A row at the no-data sentinel is DROPPED. It has an identity (bodyRows) but
+// no position, because this Astrolog has no ephemeris file for it.
+// noDataObjects names those so the perimeter can say so.
+func parsePositions(stdout string, asked []int, reg aspect.Registry) ([]aspect.Position, error) {
+	rows, err := bodyRows(stdout, asked, reg)
+	if err != nil {
+		return nil, err
+	}
+	var positions []aspect.Position
+	for _, r := range rows {
+		m := r.fields
 		sign, ok := signAbbrev[m[3]]
 		if !ok {
 			continue
@@ -281,12 +291,12 @@ func parsePositions(stdout string, asked []int, reg aspect.Registry) ([]aspect.P
 		// It is DROPPED rather than shown. A row reading `Eris  Ari 0°00'` is
 		// not a body Sextile could not name — it is a body with no position,
 		// and an astrologer reads it as Eris at 0° Aries. The row is dropped;
-		// unavailableObjects collects the names so the perimeter can note it.
+		// noDataObjects collects the names so the perimeter can note it.
 		if isNoDataRow(m) {
 			continue
 		}
 		positions = append(positions, aspect.Position{
-			Object:    object,
+			Object:    r.object,
 			Longitude: longitude,
 			Latitude:  latitude,
 			Speed:     veloc,
@@ -353,7 +363,7 @@ func parseHousesUsed(stdout string) string {
 func parseCusps(stdout string) aspect.Cusps {
 	stdout = astrologstyle.StripSGR(stdout)
 	var cusps aspect.Cusps
-	seen := 0
+	var seen [12]bool
 	for _, m := range houseCuspPat.FindAllStringSubmatch(stdout, -1) {
 		num, _ := strconv.Atoi(m[1])
 		if num < 1 || num > 12 {
@@ -365,12 +375,10 @@ func parseCusps(stdout string) aspect.Cusps {
 		}
 		deg, _ := strconv.Atoi(m[2])
 		min, _ := strconv.Atoi(m[4])
-		if cusps[num-1] == 0 {
-			seen++
-		}
+		seen[num-1] = true
 		cusps[num-1] = float64(int(sign-1))*30 + float64(deg) + float64(min)/60.0
 	}
-	if seen != 12 {
+	if slices.Contains(seen[:], false) {
 		return aspect.Cusps{}
 	}
 	return cusps

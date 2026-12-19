@@ -129,18 +129,3 @@ func (root *LeaderNode) Resolve(seq []string) (LeaderOutcome, BindingID) {
 
 // ShowSeq renders a sequence the way the operator typed it.
 func ShowSeq(seq []string) string { return strings.Join(seq, " ") }
-
-// ShadowedBinding reports the main-mode binding a leader would take over, as
-// "key description", or "" when the leader collides with nothing.
-func ShadowedBinding(main []BindingEntry, leader string) string {
-	for _, e := range main {
-		for _, k := range e.Binding.Keys() {
-			if k != leader {
-				continue
-			}
-			h := e.Binding.Help()
-			return h.Key + " " + h.Desc
-		}
-	}
-	return ""
-}

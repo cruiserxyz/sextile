@@ -79,9 +79,10 @@ func Run(ctx context.Context, call BodyCall) (payload.RawOutput, error) {
 	if err != nil {
 		return payload.RawOutput{}, err
 	}
-	var leftOut []string
-	positionsOut, command, err := spawn(ctx, positionsCall.reportingLeftOut(&leftOut))
+	var leftOut, leftOutLines []string
+	positionsOut, command, err := spawn(ctx, positionsCall.reportingLeftOut(&leftOut).reportingLeftOutLines(&leftOutLines))
 	commands = recordCommand(commands, command)
+	positionsCommand := command
 	if err != nil {
 		return payload.RawOutput{Commands: commands}, fmt.Errorf("astrolog positions invocation: %w", err)
 	}
@@ -129,18 +130,23 @@ func Run(ctx context.Context, call BodyCall) (payload.RawOutput, error) {
 		return payload.RawOutput{Commands: commands}, err
 	}
 
+	listed := astrologstyle.ReportOf(aspectsOut)
 	return payload.RawOutput{
-		Positions:     positions,
-		Unavailable:   append(unavailableObjects(positionsOut), leftOut...),
-		BodyStyles:    mapBodyStyles(styles, drawn, call.Registry),
-		Aspects:       aspects,
-		AspectStyles:  mapAspectStyles(aspectRows, call.Registry, call.Aspects),
-		Raw:           positionsOut + "\n---\n" + aspectsOut,
-		AspectsReport: reportText(aspectsOut),
-		Commands:      commands,
-		Cusps:         parseCusps(positionsOut),
-		HousesUsed:    parseHousesUsed(positionsOut),
-		Nodes:         argvNodeForm(call.argv),
+		Positions:        positions,
+		Unavailable:      append(objectNames(noDataObjects(positionsOut, drawn, call.Registry)), leftOut...),
+		LeftOutLines:     leftOutLines,
+		BodyStyles:       mapBodyStyles(styles, drawn, call.Registry),
+		Aspects:          aspects,
+		AspectStyles:     mapAspectStyles(aspectRows, call.Registry, call.Aspects),
+		Raw:              positionsOut + "\n---\n" + aspectsOut,
+		AspectsReport:    listed.Text,
+		AspectsColour:    listed.Colour,
+		Commands:         commands,
+		PositionsCommand: positionsCommand,
+		AspectsCommand:   command,
+		Cusps:            parseCusps(positionsOut),
+		HousesUsed:       parseHousesUsed(positionsOut),
+		Nodes:            argvNodeForm(call.argv),
 	}, nil
 }
 
@@ -155,14 +161,6 @@ func mergeFiles(lists ...[]string) []string {
 		}
 	}
 	return out
-}
-
-// reportText turns a colored (-k) Astrolog listing into the plain report a
-// panel can print: SGR stripped, and the CP437 degree byte (0xF8) Astrolog
-// emits in -k mode replaced by U+00B0 so the text is valid UTF-8. The
-// characters are otherwise exactly Astrolog's own.
-func reportText(stdout string) string {
-	return strings.ReplaceAll(astrologstyle.StripSGR(stdout), "\xf8", "°")
 }
 
 // aspectsArgv derives the aspect-list invocation from a positions argv: the
@@ -210,8 +208,8 @@ func runPositions(ctx context.Context, call BodyCall, collect bool) (payload.Raw
 	if collect {
 		positionsCall = positionsCall.reportingMissing(&positionsMissing).sayingFirst(&said).probingCall()
 	}
-	var leftOut []string
-	positionsOut, command, err := spawn(ctx, positionsCall.reportingLeftOut(&leftOut))
+	var leftOut, leftOutLines []string
+	positionsOut, command, err := spawn(ctx, positionsCall.reportingLeftOut(&leftOut).reportingLeftOutLines(&leftOutLines))
 	commands := recordCommand(nil, command)
 	if err != nil {
 		return payload.RawOutput{Commands: commands}, fmt.Errorf("astrolog positions invocation: %w", err)
@@ -231,9 +229,11 @@ func runPositions(ctx context.Context, call BodyCall, collect bool) (payload.Raw
 	return payload.RawOutput{
 		Positions:        positions,
 		Unavailable:      leftOut,
+		LeftOutLines:     leftOutLines,
 		BodyStyles:       mapBodyStyles(styles, drawn, call.Registry),
 		Raw:              positionsOut,
 		Commands:         commands,
+		PositionsCommand: command,
 		Cusps:            parseCusps(positionsOut),
 		HousesUsed:       parseHousesUsed(positionsOut),
 		Nodes:            argvNodeForm(call.argv),
@@ -402,9 +402,9 @@ func validateArgv(argv []string) error {
 		if a == "-b" {
 			return fmt.Errorf("%w: contains naked -b (would disable Swiss Ephemeris)", ErrUnsafeArgv)
 		}
-		if strings.HasPrefix(a, "-q") && len(a) == 3 {
+		if len(a) == 3 && (a[0] == '-' || a[0] == '/') && a[1] == 'q' {
 			// -qa, -qb, -qc, -qd, -qj, -qL, -ql — any chart-entry switch
-			// satisfies the baseline requirement.
+			// satisfies the baseline requirement, a file's own `/qb` too.
 			hasChart = true
 			otherEntries++
 		}
@@ -429,18 +429,23 @@ func validateArgv(argv []string) error {
 	return nil
 }
 
-// labelOperands are the switches whose operands are free text the operator
-// typed — `-zi <title> <place>` (savechart.go) — and so are never switches,
-// whatever they spell: a chart titled "-i" or "-b" is a title.
-var labelOperands = map[string]int{"-zi": 2}
-
-// withoutLabelOperands drops the free-text operands of labelOperands, so the
-// scan below sees only switches and their machine-made operands.
+// withoutLabelOperands drops the titles and places (isLabel), which are free
+// text and never switches, whatever they spell: a chart titled "-i" or "-b" is
+// a title. The scan sees only switches and their other operands.
 func withoutLabelOperands(argv []string) []string {
 	out := make([]string, 0, len(argv))
 	for i := 0; i < len(argv); i++ {
 		out = append(out, argv[i])
-		i += labelOperands[argv[i]]
+		if argv[i] == "" || argv[i][0] != '-' && argv[i][0] != '/' {
+			continue
+		}
+		w := argv[i][1:]
+		for k := 0; k < allowedArgs[w] && i+1 < len(argv); k++ {
+			i++
+			if !isLabel(w, k) {
+				out = append(out, argv[i])
+			}
+		}
 	}
 	return out
 }
@@ -507,10 +512,6 @@ func (e *StagingError) Error() string { return fmt.Sprintf("astrolog: stage inpu
 
 func (e *StagingError) Unwrap() error { return e.Err }
 
-// StagedRing is Ring, as the one-method contract lookup.StagedRing reads, so a
-// caller above astrolog can tell which ring failed without importing it.
-func (e *StagingError) StagedRing() int { return e.Ring }
-
 // writeStagedFile writes one staged chart file. It is a package seam so a test
 // can fail the k-th write and prove the staging dir is removed.
 var writeStagedFile = os.WriteFile
@@ -554,6 +555,14 @@ func stageTemps(call BodyCall, temps []TempFileInput) (BodyCall, string, func(),
 		}
 	}
 	return call, d, cleanup, nil
+}
+
+func objectNames(objects []aspect.Object) []string {
+	var out []string
+	for _, o := range objects {
+		out = append(out, o.Name)
+	}
+	return out
 }
 
 // castObjects is the objects a call drew: the ones it asked for, minus those

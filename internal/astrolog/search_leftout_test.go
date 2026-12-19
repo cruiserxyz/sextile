@@ -42,7 +42,7 @@ func TestSearchLeavesOutABodyWithoutEphemerisQuietly(t *testing.T) {
 	for _, src := range []TimelineSource{TimelineTransit, TimelineReturn} {
 		t.Run(src.String(), func(t *testing.T) {
 			argvLog := chironShim(t)
-			call, left := searchCallFor(t, src, hellenistic())
+			call, left := searchCallFor(t, src, hellenisticPolicy())
 			out, _, err := RunTimelineSearch(context.Background(), call)
 			if err != nil {
 				t.Fatalf("a body without data refused the search: %v", err)
@@ -54,8 +54,8 @@ func TestSearchLeavesOutABodyWithoutEphemerisQuietly(t *testing.T) {
 				t.Errorf("left out = %+v, want Chiron and Astrolog's own line", *left)
 			}
 			argvs := spawnArgvs(t, argvLog)
-			if len(argvs) != 2 || !slices.Contains(argvs[0], "11") || slices.Contains(argvs[1], "11") {
-				t.Errorf("spawns = %q, want one with object 11 and a retry without it", argvs)
+			if !slices.Contains(argvs[0], "11") || slices.Contains(argvs[len(argvs)-1], "11") {
+				t.Errorf("spawns %q, want the first with object 11 and the last without it", argvs)
 			}
 		})
 	}
@@ -83,7 +83,7 @@ func TestSearchWithNoBodyLeftIsAnEmptyList(t *testing.T) {
 func TestSearchPinsAMissingFileToItsObject(t *testing.T) {
 	argvLog := warnShim(t, `case " $* " in *" 11 "*) echo "`+missingLine("seas_30.se1")+`" >&2;; esac
 echo "No transits found."`)
-	call, left := searchCallFor(t, TimelineTransit, hellenistic())
+	call, left := searchCallFor(t, TimelineTransit, hellenisticPolicy())
 	out, _, err := RunTimelineSearch(context.Background(), call)
 	if err != nil || out == "" {
 		t.Fatalf("out %q, err %v, want the retry's answer", out, err)

@@ -1,0 +1,68 @@
+# 2026/12/10 12:15:52.515973 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw n: 3
+# 2026/12/10 12:15:52.515984 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw ms: 1
+# 2026/12/10 12:15:52.515986 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw surface: "text"
+# 2026/12/10 12:15:52.515993 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw want: 1
+# 2026/12/10 12:15:52.515995 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw items: []string{}
+# 2026/12/10 12:15:52.515997 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw kind: 0
+# 2026/12/10 12:15:52.515997 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw cast: false
+# 2026/12/10 12:15:52.515999 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw ok: true
+# 2026/12/10 12:15:52.516000 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw bare: ""
+# 2026/12/10 12:15:52.516006 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw ms: 1
+# 2026/12/10 12:15:52.516007 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw surface: "text"
+# 2026/12/10 12:15:52.516008 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw want: 1
+# 2026/12/10 12:15:52.516010 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw items: []string{}
+# 2026/12/10 12:15:52.516011 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw kind: 32
+# 2026/12/10 12:15:52.516014 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw ms: 1
+# 2026/12/10 12:15:52.516015 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw surface: "text"
+# 2026/12/10 12:15:52.516016 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw want: 1
+# 2026/12/10 12:15:52.516018 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw items: []string{}
+# 2026/12/10 12:15:52.516019 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw kind: 29
+# 2026/12/10 12:15:52.516020 [TestTheInvariantsHoldAfterAnySequence] [rapid] draw switchto: "s_b"
+# 2026/12/10 12:15:52.516026 [TestTheInvariantsHoldAfterAnySequence] the wheel is 1 while the run is 3
+# 
+v0.4.8#1866579861028757045
+0x0
+0x38e38e38e38e4
+0x2
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0xe3e05a098777c
+0x20
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0xc05c654ab866b
+0x1d
+0x0
+0x1

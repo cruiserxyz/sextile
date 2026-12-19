@@ -3,6 +3,7 @@ package templates
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/cruiserxyz/sextile/internal/rules"
@@ -16,6 +17,11 @@ import (
 type Line struct {
 	Label, Value, Aside string
 	Blank               bool
+	// At is the moment of the instant fact the line shows (a jump lands
+	// there); zero for a line with none. View is the key of the view the line
+	// was rendered under (Render's view).
+	At   time.Time
+	View string
 }
 
 // Rendered is a template's output: its lines, and the rule rows whose
@@ -43,6 +49,19 @@ type SlotTrace struct {
 // separate groups: the output carries exactly one blank between groups and
 // none at either end (R7).
 func Render(t Template, subject string, sections map[string]Section, set rules.Set) (Rendered, error) {
+	return RenderIn(t, subject, sections, set, "")
+}
+
+// RenderIn is Render under the view of key view: every line carries it.
+func RenderIn(t Template, subject string, sections map[string]Section, set rules.Set, view string) (Rendered, error) {
+	out, err := render(t, subject, sections, set)
+	for i := range out.Lines {
+		out.Lines[i].View = view
+	}
+	return out, err
+}
+
+func render(t Template, subject string, sections map[string]Section, set rules.Set) (Rendered, error) {
 	var out Rendered
 	for _, sec := range t.sections {
 		facts, ok := sections[sec.name]
@@ -163,6 +182,7 @@ func renderLine(t Template, l line, subject string, facts Section, set rules.Set
 				}
 				b.WriteString(term.Display)
 			case KindInstant:
+				ln.At = f.At
 				// An instant may carry its kind as a term (a station's direction,
 				// C4); the line shows the instant alone. The kind's words would
 				// cut the line at the Details panel's width (R10), and the motion

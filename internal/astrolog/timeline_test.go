@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
+	"go/scanner"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,7 +65,7 @@ func TestParseTimelineReadsEveryMeasuredGrammar(t *testing.T) {
 	kinds := map[string]bool{}
 	for _, tc := range timelineCorpus {
 		t.Run(tc.name, func(t *testing.T) {
-			rows, err := ParseTimeline(tc.line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
+			rows, err := parseTimeline(tc.line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
 			if err != nil {
 				t.Fatalf("ParseTimeline refused a measured line: %v", err)
 			}
@@ -84,7 +88,7 @@ func TestParseTimelineReadsEveryMeasuredGrammar(t *testing.T) {
 	// The corpus itself is part of the contract: a case deleted later must
 	// fail here rather than quietly shrink what the parser is proven against.
 	// Each search is its own requirement — a `-t` row carrying a return label
-	// does not stand in for the `-tr` case (review round 3).
+	// does not stand in for the `-tr` case.
 	for _, src := range []struct{ prefix, marker string }{{"-t ", " trans "}, {"-tr ", "Return)"}, {"-dm ", "/2026"}} {
 		found := false
 		for _, tc := range timelineCorpus {
@@ -115,7 +119,7 @@ func TestParseTimelineReturnsInstantAndVerbatimLine(t *testing.T) {
 		"Transits during May 2026 (ST Zone 1E)\n" +
 		" 5/ 6/2026  9:13am trans    Moon (Cap) Con natal (Cap) Moon (Lunar Return)\n" +
 		" 5/ 7/2026  4:03am trans Mercury (Tau) Con natal (Tau) Mercury (Mercury Return)\n"
-	rows, err := ParseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
+	rows, err := parseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,11 +144,11 @@ func TestParseTimelineResolvesInstantsAgainstTheGivenZone(t *testing.T) {
 	// (the specification C3: the grammar is the preference's).
 	withClock(t, Clock{Hours: Hours12, Dates: MonthFirst})
 	out := "Thu 10/ 1/2026  3:43am    Moon (Gem) Con [Gem] Uranus\n"
-	east, err := ParseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
+	east, err := parseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	west, err := ParseTimeline(out, time.FixedZone("UTC-2", -7200), testRegistry(t), testAspects(t))
+	west, err := parseTimeline(out, time.FixedZone("UTC-2", -7200), testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +176,7 @@ func TestParseTimelineRefusesAnUnreadableLine(t *testing.T) {
 	} {
 		out := "Thu 10/ 1/2026  3:43am    Moon (Gem) Con [Gem] Uranus\n" + junk + "\n" +
 			"Fri 10/ 2/2026  8:54pm    Moon (Gem) --> Cancer\n"
-		rows, err := ParseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
+		rows, err := parseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
 		if err == nil {
 			t.Errorf("accepted an output containing %q: %d rows", junk, len(rows))
 			continue
@@ -203,7 +207,7 @@ func TestParseTimelineRefusesADatedButUnreadableLine(t *testing.T) {
 		"Sat 10/ 2/2026  3:41am    Moon (Gem) Sex (Leo) Jupiter",   // 2 October 2026 is a Friday
 		"10/ 2/2026  5:08am Jupiter (Leo) Tri natal [Sag] Neptune", // -t row without `trans`
 		"10/ 2/2026  5:08am trans",                                 // no event at all
-		// Review round 1: a line cut short, or reshaped, after a correct
+		// A line cut short, or reshaped, after a correct
 		// date and time. A prefix match accepted every one of these.
 		"10/ 2/2026  5:08am trans Jupiter (Leo)",
 		"10/ 2/2026  5:08am trans Jupiter (Leo) Tri natal [Sag]",
@@ -213,12 +217,12 @@ func TestParseTimelineRefusesADatedButUnreadableLine(t *testing.T) {
 		"Fri 10/ 2/2026  3:41am    Moon (Gem) Sex (Leo) Jupiter (v/c 17:",
 		"Fri 10/ 2/2026  3:41am    Moon (Gem) Sex (Leo) Jupiter (v/c 17:12) trailing",
 		"Sat 10/ 3/2026  8:15am   Venus <Sco> S/X",
-		// Review round 2: a sign whose brackets do not pair.
+		// A sign whose brackets do not pair.
 		"Thu 10/ 1/2026  3:43am    Moon (Gem] Con [Gem] Uranus",
 		"10/ 2/2026  5:08am trans Jupiter <Leo) Tri natal [Sag] Neptune",
 		"Fri 10/ 2/2026  8:54pm    Moon (Gem) --> ",
 	} {
-		rows, err := ParseTimeline(line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
+		rows, err := parseTimeline(line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
 		if err == nil {
 			t.Errorf("accepted %q as an event at %v", line, rows[0].Instant)
 		}
@@ -232,14 +236,14 @@ func TestParseTimelineAcceptsAnOutputWithNoEvents(t *testing.T) {
 	out := "Astrolog 8.00 chart for Tue May 15, 1979  9:30am (ST Zone 0W)   4:54E 52:22N\n" +
 		"\n" +
 		"Transits during Oct 2026 (ST Zone 1E)\n\n"
-	rows, err := ParseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
+	rows, err := parseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatalf("refused an empty search: %v", err)
 	}
 	if len(rows) != 0 {
 		t.Fatalf("rows = %+v, want none", rows)
 	}
-	if rows, err := ParseTimeline("", utcPlusOne, testRegistry(t), testAspects(t)); err != nil || len(rows) != 0 {
+	if rows, err := parseTimeline("", utcPlusOne, testRegistry(t), testAspects(t)); err != nil || len(rows) != 0 {
 		t.Fatalf("empty -dm output: rows=%v err=%v, want none and no error", rows, err)
 	}
 }
@@ -255,7 +259,7 @@ func TestParseTimelineReadsTheNoEventsNotices(t *testing.T) {
 		"-t / -tr": "Astrolog 8.00 chart for Tue Apr 15, 1980 12:00pm (ST Zone 0W)   4:54E 52:22N\n\nTransits during Oct 2026 (ST Zone 2E)\nNo transits found.\n",
 		"-dm":      "No transit events found.\n",
 	} {
-		rows, err := ParseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
+		rows, err := parseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
 		if err != nil || len(rows) != 0 {
 			t.Errorf("%s: rows=%v err=%v, want an empty list and no error", name, rows, err)
 		}
@@ -274,11 +278,11 @@ func TestParseTimelineDropsTheSearchHeader(t *testing.T) {
 	withHeaders := "Astrolog 8.00 chart for Tue May 15, 1979  9:30am (ST Zone 0W)   4:54E 52:22N\n" +
 		"\n" +
 		"Transits during Oct 2026 (ST Zone 1E)\n" + rowsOnly
-	a, err := ParseTimeline(withHeaders, utcPlusOne, testRegistry(t), testAspects(t))
+	a, err := parseTimeline(withHeaders, utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := ParseTimeline(rowsOnly, utcPlusOne, testRegistry(t), testAspects(t))
+	b, err := parseTimeline(rowsOnly, utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +356,7 @@ func (f *fakeSearch) run(_ context.Context, call BodyCall) (string, string, erro
 	argv := call.Argv()
 	f.argvs = append(f.argvs, slices.Clone(argv))
 	out := f.byZone[argv[1]]
-	if slices.Contains(argv, "-dY") {
+	if slices.Contains(argv, "-dm") {
 		// The void search prints only the Moon's rows (its `-~d` filter).
 		var moon []string
 		for _, l := range strings.Split(out, "\n") {
@@ -360,9 +364,60 @@ func (f *fakeSearch) run(_ context.Context, call BodyCall) (string, string, erro
 				moon = append(moon, l)
 			}
 		}
+		// A month has Moon events, or the void's reader refuses it: a
+		// canned output without one gets one on the 15th (am/pm, month
+		// first), which no test reads
+		if len(moon) == 0 {
+			i := slices.Index(argv, "-qm")
+			m, _ := strconv.Atoi(argv[i+1])
+			y, _ := strconv.Atoi(argv[i+2])
+			day := time.Date(y, time.Month(m), 15, 12, 0, 0, 0, time.UTC)
+			moon = append(moon, fmt.Sprintf("%s %2d/15/%d 12:00pm    Moon (Gem) Con [Gem] Uranus", day.Format("Mon"), m, y))
+		}
 		out = strings.Join(moon, "\n") + "\n"
 	}
 	return out, "astrolog " + strings.Join(argv, " "), nil
+}
+
+// Every month of two centuries is cut into segments that follow on each other
+// from its first instant to its last, each at the offset the zone has there.
+// Past the zone file's own table Go takes every year as 365 days, so on 31
+// December of a leap year the end it gives for the offset is behind.
+func TestEveryMonthIsCutFromItsStartToItsEnd(t *testing.T) {
+	for _, name := range []string{"UTC", "Europe/Amsterdam", "America/New_York", "America/Santiago", "Australia/Sydney",
+		"Australia/Lord_Howe", "Asia/Tokyo", "Africa/Casablanca", "Pacific/Kiritimati"} {
+		zone, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for year := 1900; year <= 2100; year++ {
+			for month := time.January; month <= time.December; month++ {
+				cut := make(chan []TimelineSegment, 1)
+				go func() { cut <- TimelineSegments(year, month, zone) }()
+				var segs []TimelineSegment
+				select {
+				case segs = <-cut:
+				case <-time.After(10 * time.Second):
+					t.Fatalf("%s %d-%02d: the month is never cut to its end", name, year, month)
+				}
+				at := time.Date(year, month, 1, 0, 0, 0, 0, zone)
+				for _, seg := range segs {
+					if !seg.Start.Equal(at) || !seg.End.After(at) {
+						t.Fatalf("%s %d-%02d: a segment runs %v to %v, want it from %v", name, year, month, seg.Start, seg.End, at)
+					}
+					for ; at.Before(seg.End); at = at.Add(6 * time.Hour) {
+						if _, offset := at.In(zone).Zone(); offset != seg.Offset {
+							t.Fatalf("%s: %v lies in a segment at %d s, want %d", name, at, seg.Offset, offset)
+						}
+					}
+					at = seg.End
+				}
+				if end := time.Date(year, month+1, 1, 0, 0, 0, 0, zone); !at.Equal(end) {
+					t.Fatalf("%s %d-%02d: the segments end at %v, want %v", name, year, month, at, end)
+				}
+			}
+		}
+	}
 }
 
 // C46: each search runs once per segment at that segment's `-z`, and a row
@@ -378,24 +433,24 @@ func TestTimelineRunsEachSearchPerSegmentAndKeepsOnlyItsInstants(t *testing.T) {
 	fake := &fakeSearch{byZone: map[string]string{
 		"-2": "Thu 10/ 1/2026  4:43am    Moon (Gem) Con [Gem] Uranus\n" +
 			"Sun 10/25/2026 12:05am    Moon (Ari) Tri (Leo) Mars\n" +
-			"Sun 10/25/2026 11:09am   Venus [Sco] <-- Libra\n" +
+			"Sun 10/25/2026 11:09am    Moon (Ari) Tri (Leo) Jupiter\n" +
 			"Sun 11/ 1/2026 12:59am    Moon (Can) Squ [Lib] Venus\n",
 		"-1": "Wed 9/30/2026 11:05pm    Moon (Ari) Tri (Leo) Mars\n" +
 			"Thu 10/ 1/2026  3:43am    Moon (Gem) Con [Gem] Uranus\n" +
 			"Sat 10/24/2026 11:05pm    Moon (Ari) Tri (Leo) Mars\n" +
-			"Sun 10/25/2026 10:09am   Venus [Sco] <-- Libra\n" +
+			"Sun 10/25/2026 10:09am    Moon (Ari) Tri (Leo) Jupiter\n" +
 			"Sat 10/31/2026 10:59pm    Moon (Can) Squ [Lib] Venus\n",
 	}}
 	// The -1 output's first line is out of the month on purpose, and the -2
 	// output's last line too: Astrolog never prints them, but a retention by
 	// printed date rather than by instant is exactly what they would expose.
 	fake.byZone["-1"] = strings.Replace(fake.byZone["-1"], "Wed 9/30", "Wed  9/30", 1)
-	rows, commands, err := ComputeTimeline(context.Background(),
-		TimelineRequest{Year: 2026, Month: time.October, Zone: ams, Registry: testRegistry(t), AspectRegistry: testAspects(t)}, []TimelineSource{TimelineSky}, fake.run)
+	rows, commands, err := computeTimeline(context.Background(),
+		TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: ams, Registry: testRegistry(t), AspectRegistry: testAspects(t), Moon: true}, []TimelineSource{TimelineSky}, fake.run)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The sky runs per segment: its void search, then a day search
+	// The sky runs per segment: its void search for the month, then a day search
 	// for each local day of the segment, so the fall-back day (the 25th) runs
 	// once at each offset.
 	var spawned []string
@@ -403,7 +458,7 @@ func TestTimelineRunsEachSearchPerSegmentAndKeepsOnlyItsInstants(t *testing.T) {
 		zone       string
 		first, end int
 	}{{"-2", 1, 25}, {"-1", 25, 31}} {
-		spawned = append(spawned, z.zone+" -qy 2026 -dY")
+		spawned = append(spawned, z.zone+" -qm 10 2026 -dm")
 		for d := z.first; d <= z.end; d++ {
 			spawned = append(spawned, fmt.Sprintf("%s -qd 10 %d 2026 -d", z.zone, d))
 		}
@@ -421,7 +476,7 @@ func TestTimelineRunsEachSearchPerSegmentAndKeepsOnlyItsInstants(t *testing.T) {
 	}{
 		{"Thu 10/ 1/2026  4:43am    Moon (Gem) Con [Gem] Uranus", time.Date(2026, 10, 1, 2, 43, 0, 0, time.UTC), "-2"},
 		{"Sun 10/25/2026 12:05am    Moon (Ari) Tri (Leo) Mars", time.Date(2026, 10, 24, 22, 5, 0, 0, time.UTC), "-2"},
-		{"Sun 10/25/2026 10:09am   Venus [Sco] <-- Libra", time.Date(2026, 10, 25, 9, 9, 0, 0, time.UTC), "-1"},
+		{"Sun 10/25/2026 10:09am    Moon (Ari) Tri (Leo) Jupiter", time.Date(2026, 10, 25, 9, 9, 0, 0, time.UTC), "-1"},
 		{"Sat 10/31/2026 10:59pm    Moon (Can) Squ [Lib] Venus", time.Date(2026, 10, 31, 21, 59, 0, 0, time.UTC), "-1"},
 	}
 	if len(rows) != len(want) {
@@ -438,11 +493,11 @@ func TestTimelineRunsEachSearchPerSegmentAndKeepsOnlyItsInstants(t *testing.T) {
 }
 
 // skySpawns is each argv's zone and its date and mode tokens, up to the sky's
-// `-d` or `-dY`: "-2 -qd 10 1 2026 -d".
+// `-d` or the void search's `-dm`: "-2 -qd 10 1 2026 -d".
 func skySpawns(argvs [][]string) []string {
 	var out []string
 	for _, a := range argvs {
-		end := slices.IndexFunc(a, func(s string) bool { return s == "-d" || s == "-dY" })
+		end := slices.IndexFunc(a, func(s string) bool { return s == "-d" || s == "-dm" })
 		out = append(out, strings.Join(append([]string{a[1]}, a[2:end+1]...), " "))
 	}
 	return out
@@ -463,25 +518,25 @@ func TestTimelineIsCorrectAcrossADSTTransition(t *testing.T) {
 	// These pin Astrolog's am/pm month-first text; the held clock says so
 	// (the specification C3: the grammar is the preference's).
 	withClock(t, Clock{Hours: Hours12, Dates: MonthFirst})
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH")
-	}
+	needAstrolog(t)
 	ams := tlAmsterdam(t)
-	req := TimelineRequest{Year: 2026, Month: time.October, Zone: ams, Registry: testRegistry(t), AspectRegistry: testAspects(t),
-		Natal: &TimelineNatal{When: time.Date(1979, 5, 15, 9, 30, 0, 0, time.UTC), Lon: 4.9, Lat: 52.3667}}
-	rows, _, err := ComputeTimeline(context.Background(), req,
-		[]TimelineSource{TimelineTransit, TimelineSky, TimelineReturn}, nil)
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: ams, Registry: testRegistry(t), AspectRegistry: testAspects(t),
+		Natal: &TimelineNatal{When: time.Date(1979, 5, 15, 9, 30, 0, 0, time.UTC), Lon: 4.9, Lat: 52.3667}, Moon: true}
+	rows, _, err := computeTimeline(context.Background(), req,
+		[]TimelineSource{TimelineTransit, TimelineSky}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The two anchors the goal statement reproduces: correct Amsterdam times
 	// that no single -z can print together.
 	mustHave := map[string]time.Time{
-		"Thu 10/ 1/2026  4:43am    Moon (Gem) Con [Gem] Uranus":           time.Date(2026, 10, 1, 2, 43, 0, 0, time.UTC),
-		"Sat 10/31/2026 10:59pm    Moon (Can) Squ [Lib] Venus (v/c 6:18)": time.Date(2026, 10, 31, 21, 59, 0, 0, time.UTC),
+		"Thu 10/ 1/2026  4:43am    Moon (Gem) Con [Gem] Uranus": time.Date(2026, 10, 1, 2, 43, 0, 0, time.UTC),
+		// the month's last row: the month search prints a void that ends in
+		// the next month without its mark
+		"Sat 10/31/2026 10:59pm    Moon (Can) Squ [Lib] Venus": time.Date(2026, 10, 31, 21, 59, 0, 0, time.UTC),
 		// On the transition date, one either side of 03:00 CEST.
-		"Sun 10/25/2026 12:05am    Moon (Ari) Tri (Leo) Mars": time.Date(2026, 10, 24, 22, 5, 0, 0, time.UTC),
-		"Sun 10/25/2026 10:09am   Venus [Sco] <-- Libra":      time.Date(2026, 10, 25, 9, 9, 0, 0, time.UTC),
+		"Sun 10/25/2026 12:05am    Moon (Ari) Tri (Leo) Mars":    time.Date(2026, 10, 24, 22, 5, 0, 0, time.UTC),
+		"Sun 10/25/2026  1:36pm    Moon (Ari) Tri (Leo) Jupiter": time.Date(2026, 10, 25, 12, 36, 0, 0, time.UTC),
 	}
 	onThe25th := 0
 	for _, r := range rows {
@@ -517,8 +572,8 @@ func TestTimelineIsCorrectAcrossADSTTransition(t *testing.T) {
 		"-2": "Sun 10/25/2026  2:30am    Moon (Ari) Tri (Leo) Mars\n",
 		"-1": "Sun 10/25/2026  2:30am    Moon (Ari) Tri (Leo) Mars\n",
 	}}
-	twice, _, err := ComputeTimeline(context.Background(),
-		TimelineRequest{Year: 2026, Month: time.October, Zone: ams, Registry: testRegistry(t), AspectRegistry: testAspects(t)}, []TimelineSource{TimelineSky}, fake.run)
+	twice, _, err := computeTimeline(context.Background(),
+		TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: ams, Registry: testRegistry(t), AspectRegistry: testAspects(t), Moon: true}, []TimelineSource{TimelineSky}, fake.run)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -566,8 +621,8 @@ func TestComputeTimelineTargetsTheFloatingMonthAndTheAnchoredChart(t *testing.T)
 	withClock(t, Clock{Hours: Hours12, Dates: MonthFirst})
 	fake := &fakeSearch{byZone: map[string]string{}}
 	reg := testRegistry(t)
-	req := TimelineRequest{Year: 2026, Month: time.May, Zone: time.FixedZone("UTC+1", 3600), Natal: liveNatal, Registry: reg, AspectRegistry: testAspects(t)}
-	if _, _, err := ComputeTimeline(context.Background(), req,
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.May, Zone: time.FixedZone("UTC+1", 3600), Natal: liveNatal, Registry: reg, AspectRegistry: testAspects(t)}
+	if _, _, err := computeTimeline(context.Background(), req,
 		[]TimelineSource{TimelineTransit, TimelineSky, TimelineReturn}, fake.run); err != nil {
 		t.Fatal(err)
 	}
@@ -577,7 +632,7 @@ func TestComputeTimelineTargetsTheFloatingMonthAndTheAnchoredChart(t *testing.T)
 	frame := []string{"-c", "0", "_s", "_Ys", "_sr0", ":sz", "-qag", "10", "15", "1582", "12:00am", "0", "0:00E", "0:00N", "_Yt", "_Yd", "_Yn", "_Ynn"} // the frame band, the reform pin, the held clock's pins, then the mean-node setting
 	want := [][]string{
 		append(append(append([]string{"-z", "-1"}, natal...), "-t", "5", "2026"), frame...),
-		voidArgv(t, VoidRequest{Moment: time.Date(2026, 4, 30, 23, 0, 0, 0, time.UTC), Offset: 3600, Registry: reg}),
+		voidArgv(t, VoidRequest{Clock: testClock, Year: 2026, Month: time.May, Offset: 3600, Registry: reg}),
 	}
 	for d := 1; d <= 31; d++ {
 		want = append(want, append([]string{"-z", "-1", "-qd", "5", strconv.Itoa(d), "2026", "-d"}, frame...))
@@ -591,23 +646,23 @@ func TestComputeTimelineTargetsTheFloatingMonthAndTheAnchoredChart(t *testing.T)
 	// sky's day searches cover each segment's days, the 25th in both.
 	fake = &fakeSearch{byZone: map[string]string{}}
 	req.Month, req.Zone = time.October, tlAmsterdam(t)
-	if _, _, err := ComputeTimeline(context.Background(), req,
+	if _, _, err := computeTimeline(context.Background(), req,
 		[]TimelineSource{TimelineTransit, TimelineSky, TimelineReturn}, fake.run); err != nil {
 		t.Fatal(err)
 	}
 	var modes []string
 	for _, a := range fake.argvs {
 		for _, tok := range a {
-			if tok == "-t" || tok == "-dY" || tok == "-d" || tok == "-tr" {
+			if tok == "-t" || tok == "-dm" || tok == "-d" || tok == "-tr" {
 				modes = append(modes, tok+" -z "+a[1])
 			}
 		}
 	}
-	wantModes := []string{"-t -z -2", "-t -z -1", "-dY -z -2"}
+	wantModes := []string{"-t -z -2", "-t -z -1", "-dm -z -2"}
 	for range 25 {
 		wantModes = append(wantModes, "-d -z -2")
 	}
-	wantModes = append(wantModes, "-dY -z -1")
+	wantModes = append(wantModes, "-dm -z -1")
 	for range 7 {
 		wantModes = append(wantModes, "-d -z -1")
 	}
@@ -624,9 +679,7 @@ func TestComputeTimelineUsesTheFloatingZoneWithoutMovingTheNatalChart(t *testing
 	// These pin Astrolog's am/pm month-first text; the held clock says so
 	// (the specification C3: the grammar is the preference's).
 	withClock(t, Clock{Hours: Hours12, Dates: MonthFirst})
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH")
-	}
+	needAstrolog(t)
 	outs := map[int]string{}
 	var argvs [][]string
 	capture := func(ctx context.Context, call BodyCall) (string, string, error) {
@@ -636,8 +689,8 @@ func TestComputeTimelineUsesTheFloatingZoneWithoutMovingTheNatalChart(t *testing
 		return out, cmd, err
 	}
 	run := func(zone *time.Location) []TimelineRow {
-		rows, _, err := ComputeTimeline(context.Background(),
-			TimelineRequest{Year: 2026, Month: time.October, Zone: zone, Natal: liveNatal, AspectRegistry: testAspects(t)},
+		rows, _, err := computeTimeline(context.Background(),
+			TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: zone, Natal: liveNatal, AspectRegistry: testAspects(t)},
 			[]TimelineSource{TimelineTransit}, capture)
 		if err != nil {
 			t.Fatal(err)
@@ -688,17 +741,15 @@ func TestComputeTimelineUsesTheFloatingZoneWithoutMovingTheNatalChart(t *testing
 // case where provenance could silently be the wrong search's. The merged,
 // deduplicated half of this row is C53, in lookup, where the merge lives.
 func TestComputeTimelineRetainsPerRowArgv(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH")
-	}
+	needAstrolog(t)
 	argvByCommand := map[string][]string{}
 	capture := func(ctx context.Context, call BodyCall) (string, string, error) {
 		out, cmd, err := RunTimelineSearch(ctx, call)
 		argvByCommand[cmd] = call.Argv()
 		return out, cmd, err
 	}
-	rows, commands, err := ComputeTimeline(context.Background(),
-		TimelineRequest{Year: 2026, Month: time.May, Zone: tlAmsterdam(t), Natal: liveNatal, Registry: testRegistry(t), AspectRegistry: testAspects(t)},
+	rows, commands, err := computeTimeline(context.Background(),
+		TimelineRequest{Clock: testClock, Year: 2026, Month: time.May, Zone: tlAmsterdam(t), Natal: liveNatal, Registry: testRegistry(t), AspectRegistry: testAspects(t)},
 		[]TimelineSource{TimelineTransit, TimelineSky, TimelineReturn}, capture)
 	if err != nil {
 		t.Fatal(err)
@@ -727,7 +778,7 @@ func TestComputeTimelineRetainsPerRowArgv(t *testing.T) {
 		// the Moon's void-of-course mark.
 		wantMode := map[TimelineSource]string{TimelineTransit: " -t ", TimelineSky: " -d ", TimelineReturn: " -tr "}[r.Source]
 		if r.Source == TimelineSky && strings.Contains(r.Line, "(v/c ") {
-			wantMode = " -dY "
+			wantMode = " -dm "
 		}
 		if !strings.Contains(r.Command+" ", wantMode) {
 			t.Errorf("%q is a %s row carrying %q", r.Line, r.Source, r.Command)
@@ -744,9 +795,7 @@ func TestParseTimelineReadsWholeYearsOfRealOutput(t *testing.T) {
 	// These pin Astrolog's am/pm month-first text; the held clock says so
 	// (the specification C3: the grammar is the preference's).
 	withClock(t, Clock{Hours: Hours12, Dates: MonthFirst})
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH")
-	}
+	needAstrolog(t)
 	var runs [][]string
 	for _, year := range []string{"2026", "2027"} {
 		runs = append(runs, []string{"-z", "-1", "-qy", year, "-dy"})
@@ -762,7 +811,7 @@ func TestParseTimelineReadsWholeYearsOfRealOutput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rows, err := ParseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
+		rows, err := parseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
 		if err != nil {
 			t.Errorf("%v: %v", argv, err)
 			continue
@@ -817,7 +866,7 @@ func TestParseTimelineCutsTheAspectAndSecondBody(t *testing.T) {
 			t.Errorf("corpus case %q has no expected columns: add it to this test", tc.name)
 			continue
 		}
-		rows, err := ParseTimeline(tc.line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
+		rows, err := parseTimeline(tc.line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("%s: ParseTimeline = %v rows, err %v", tc.name, len(rows), err)
 		}
@@ -839,14 +888,14 @@ func TestParseTimelineCutsTheAspectAndSecondBody(t *testing.T) {
 	// the spec), and the line is still read. Ceres is in the registry, so
 	// the row naming it is resolved (objects slice 0b): Resolved says the
 	// registry named every side.
-	rows, err := ParseTimeline("Thu 10/ 1/2026  3:43am    Moon (Gem) Con [Gem] Ceres\n", utcPlusOne, testRegistry(t), testAspects(t))
+	rows, err := parseTimeline("Thu 10/ 1/2026  3:43am    Moon (Gem) Con [Gem] Ceres\n", utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("a second body with no glyph: %d rows, err %v", len(rows), err)
 	}
 	if rows[0].Other != "Ceres" || !rows[0].Resolved || rows[0].OtherObject.Name != "Ceres" {
 		t.Errorf("a second body with no glyph: other %q resolved %v object %+v, want Ceres resolved by the registry", rows[0].Other, rows[0].Resolved, rows[0].OtherObject)
 	}
-	rows, err = ParseTimeline("Thu 10/ 1/2026  3:43am    Moon (Gem) Con [Gem] Nibiru\n", utcPlusOne, testRegistry(t), testAspects(t))
+	rows, err = parseTimeline("Thu 10/ 1/2026  3:43am    Moon (Gem) Con [Gem] Nibiru\n", utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil || len(rows) != 1 || rows[0].Resolved {
 		t.Errorf("a name the registry does not list: rows %v err %v, want one unresolved row", rows, err)
 	}
@@ -876,10 +925,10 @@ func skyCall(t *testing.T, src TimelineSource, out string) TimelineCallResult {
 func skyCallClock(t *testing.T, c Clock, src TimelineSource, out string) TimelineCallResult {
 	t.Helper()
 	withClock(t, c)
-	req := TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Voids: noVoids, AspectRegistry: testAspects(t),
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Voids: noVoids, AspectRegistry: testAspects(t),
 		Natal: &TimelineNatal{When: time.Date(1979, 5, 15, 9, 30, 0, 0, time.UTC), Lon: 4.9, Lat: 52.3667}}
 	canned := func(context.Context, BodyCall) (string, string, error) { return out, "astrolog canned", nil }
-	res, err := ComputeTimelineCalls(context.Background(), req, src, canned)
+	res, err := computeTimelineCalls(context.Background(), req, src, canned)
 	if err != nil || len(res) != 1 {
 		t.Fatalf("ComputeTimelineCalls = %v, %v; want one result", res, err)
 	}
@@ -894,8 +943,8 @@ func TestSkyOverflowLineWithNoBusyDayIsReadAsItsRows(t *testing.T) {
 	if res.Err != nil {
 		t.Fatalf("false-alarm line refused: %v", res.Err)
 	}
-	if len(res.Rows) != 2 || !strings.Contains(res.Rows[1].Line, "(v/c 17:12)") {
-		t.Fatalf("rows = %s, want the two event rows, v/c text included", dumpRows(res.Rows))
+	if len(res.Rows) != 2 || !strings.HasSuffix(res.Rows[1].Line, "Sex (Leo) Jupiter") || strings.Contains(res.Rows[1].Rest, "v/c") {
+		t.Fatalf("rows = %s, want the two event rows, without the day's own void mark", dumpRows(res.Rows))
 	}
 }
 
@@ -932,7 +981,7 @@ func clockDayRows(c Clock, n int) string {
 }
 
 // Acceptance 2 under every clock the operator can pin: the date grouping is
-// the printed date in each of the four forms (review round 1, P3).
+// the printed date in each of the four forms.
 func TestSkyOverflowLineBoundaryHoldsUnderEveryClock(t *testing.T) {
 	for _, c := range []Clock{{Hours24, MonthFirst}, {Hours24, DayFirst}, {Hours12, MonthFirst}, {Hours12, DayFirst}} {
 		ok := skyCallClock(t, c, TimelineSky, clockDayRows(c, 74)+skyOverflowText+"\n")
@@ -948,13 +997,12 @@ func TestSkyOverflowLineBoundaryHoldsUnderEveryClock(t *testing.T) {
 }
 
 // Astrolog prints the line inside its day loop (charts3.cpp:665), so rows can
-// follow it: they are read too. A bad line after it is still named (the reviewer
-// review round 1, P2).
+// follow it: they are read too. A bad line after it is still named.
 func TestSkyOverflowLineMidOutput(t *testing.T) {
 	first := "Thu 10/ 1/2026  3:43am    Moon (Gem) Con [Gem] Uranus\n"
 	later := "Fri 10/ 2/2026  3:41am    Moon (Gem) Sex (Leo) Jupiter (v/c 17:12)\n"
 	res := skyCall(t, TimelineSky, first+skyOverflowText+"\n"+later)
-	if res.Err != nil || len(res.Rows) != 2 || res.Rows[1].Line != strings.TrimSuffix(later, "\n") {
+	if res.Err != nil || len(res.Rows) != 2 || res.Rows[1].Line != strings.TrimSuffix(later, " (v/c 17:12)\n") {
 		t.Fatalf("warning between rows: err=%v rows=%s, want both rows read", res.Err, dumpRows(res.Rows))
 	}
 	bad := skyCall(t, TimelineSky, first+skyOverflowText+"\nnot an event line\n"+later)
@@ -979,7 +1027,7 @@ func TestSkyOverflowLineCountsOneDateAcrossFlushes(t *testing.T) {
 func TestSkyOverflowLineCountsRawRowsPerInvocation(t *testing.T) {
 	withClock(t, Clock{Hours: Hours12, Dates: MonthFirst})
 	ams := tlAmsterdam(t)
-	req := TimelineRequest{Year: 2026, Month: time.October, Zone: ams, Voids: noVoids, AspectRegistry: testAspects(t)}
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: ams, Voids: noVoids, AspectRegistry: testAspects(t)}
 	// -2 covers up to 25 Oct 03:00 CEST. 74 rows inside on the 25th plus one
 	// printed 11pm on the 25th (outside the segment): 75 raw, 74 kept.
 	rawBusy := dayRows("10/25/2026", "Sun", 12, "am", 74) + "Sun 10/25/2026 11:00pm    Moon (Leo) Tri [Ari] Neptune\n" + skyOverflowText + "\n"
@@ -990,7 +1038,7 @@ func TestSkyOverflowLineCountsRawRowsPerInvocation(t *testing.T) {
 	}
 	run := func(byZone map[string]string) []TimelineCallResult {
 		f := &fakeSearch{byZone: byZone}
-		res, err := ComputeTimelineCalls(context.Background(), req, TimelineSky, f.run)
+		res, err := computeTimelineCalls(context.Background(), req, TimelineSky, f.run)
 		if err != nil || len(res) != 2 {
 			t.Fatalf("ComputeTimelineCalls = %v, %v", res, err)
 		}
@@ -1037,7 +1085,7 @@ func TestOverflowLinesRefuseWhereTheyAreNotTheSkyException(t *testing.T) {
 
 // Acceptance 4: ParseTimeline itself still refuses the line.
 func TestParseTimelineStillRefusesTheSkyOverflowLine(t *testing.T) {
-	_, err := ParseTimeline(skyOverflowText+"\n", time.UTC, testRegistry(t), testAspects(t))
+	_, err := parseTimeline(skyOverflowText+"\n", time.UTC, testRegistry(t), testAspects(t))
 	var lineErr *TimelineLineError
 	if !errors.As(err, &lineErr) || lineErr.Line != skyOverflowText {
 		t.Fatalf("ParseTimeline err = %v, want a refusal naming the line", err)
@@ -1051,10 +1099,8 @@ func TestParseTimelineStillRefusesTheSkyOverflowLine(t *testing.T) {
 // search's own row where that one carries the Moon's void-of-course mark.
 func TestSkyLiveOctober2026ReadsEveryDayRow(t *testing.T) {
 	withClock(t, Clock{Hours: Hours12, Dates: MonthFirst})
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH")
-	}
-	req := TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t),
+	needAstrolog(t)
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: testAspects(t),
 		Aspects: recipe.AspectPolicy{Explicit: true, Indices: []int{1, 2, 3, 4, 5, 6}}}
 	type spawned struct {
 		argv []string
@@ -1066,11 +1112,11 @@ func TestSkyLiveOctober2026ReadsEveryDayRow(t *testing.T) {
 		spawns = append(spawns, spawned{call.Argv(), out})
 		return out, cmd, err
 	}
-	res, err := ComputeTimelineCalls(context.Background(), req, TimelineSky, capture)
+	res, err := computeTimelineCalls(context.Background(), req, TimelineSky, capture)
 	if err != nil || len(res) != 1 || res[0].Err != nil {
 		t.Fatalf("ComputeTimelineCalls = %v, %v", res, err)
 	}
-	if len(spawns) != 32 || !slices.Contains(spawns[0].argv, "-dY") {
+	if len(spawns) != 32 || !slices.Contains(spawns[0].argv, "-dm") {
 		t.Fatalf("%d spawns, want the void search then 31 days", len(spawns))
 	}
 	// The fixture: the same objects searched as one month still warn.
@@ -1091,28 +1137,44 @@ func TestSkyLiveOctober2026ReadsEveryDayRow(t *testing.T) {
 	}
 	marked := map[string]string{}
 	for _, l := range dated(spawns[0].out) {
-		if bare := voidMark.ReplaceAllString(l, ""); bare != l {
-			marked[bare] = l
+		if r, err := parseTimeline(l+"\n", time.UTC, req.Registry, req.AspectRegistry); err == nil && len(r) == 1 && r[0].Void {
+			marked[r[0].Bare] = l
 		}
 	}
+	bare := func(l string) string {
+		r, err := parseTimeline(l+"\n", time.UTC, req.Registry, req.AspectRegistry)
+		if err != nil || len(r) != 1 {
+			t.Fatalf("row %q is not readable: %v", l, err)
+		}
+		return r[0].Bare
+	}
+	moonObj, _ := req.Registry.ByName("Moon")
 	var want []string
+	printed := 0
 	for _, s := range spawns[1:] {
 		for _, l := range dated(s.out) {
-			if m, ok := marked[voidMark.ReplaceAllString(l, "")]; ok {
+			printed++
+			// The Timeline's sky leaves the Moon's rows, but the phases.
+			if parsed, err := parseTimeline(l+"\n", time.UTC, req.Registry, req.AspectRegistry); err != nil || len(parsed) != 1 {
+				t.Fatalf("row %q is not readable: %v", l, err)
+			} else if LeavesTimeline(parsed[0], moonObj.Number) {
+				continue
+			}
+			if m, ok := marked[bare(l)]; ok {
 				l = m
 			}
 			want = append(want, l)
 		}
 	}
-	if len(want) < 100 || len(marked) == 0 {
-		t.Fatalf("%d dated rows and %d void marks; a month at six aspects has well over 100 and some", len(want), len(marked))
+	if printed < 100 || len(marked) == 0 {
+		t.Fatalf("%d dated rows and %d void marks; a month at six aspects has well over 100 and some", printed, len(marked))
 	}
 	// Row by row, in order: a lost or duplicated row cannot hide behind an
-	// equal count (review round 1, P2).
+	// equal count.
 	if len(res[0].Rows) != len(want) {
-		t.Fatalf("accepted %d rows, the day searches printed %d dated rows", len(res[0].Rows), len(want))
+		t.Fatalf("accepted %d rows, the day searches printed %d dated rows that stay on the Timeline", len(res[0].Rows), len(want))
 	}
-	// The void search spans two years; the month's rows take its marks.
+	// The month's rows take the void search's marks.
 	voids, wantVoids := 0, 0
 	for i, l := range want {
 		if res[0].Rows[i].Line != l {
@@ -1121,11 +1183,11 @@ func TestSkyLiveOctober2026ReadsEveryDayRow(t *testing.T) {
 		if strings.Contains(l, "(v/c ") {
 			voids++
 		}
-		if _, ok := marked[voidMark.ReplaceAllString(l, "")]; ok {
+		if _, ok := marked[bare(l)]; ok {
 			wantVoids++
 		}
 	}
-	if voids == 0 || voids != wantVoids {
+	if voids != wantVoids {
 		t.Errorf("%d rows carry a void mark, the void search marks %d of the month's rows", voids, wantVoids)
 	}
 }
@@ -1136,7 +1198,7 @@ func TestSkyLiveOctober2026ReadsEveryDayRow(t *testing.T) {
 func TestParseTimelineReadsAMinorAspectRow(t *testing.T) {
 	withClock(t, Clock{})
 	line := "Thu 10/ 1/2026  7:08    Moon (Gem) BQn (Sco) Mercury"
-	rows, err := ParseTimeline(line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
+	rows, err := parseTimeline(line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("ParseTimeline = %d rows, err %v", len(rows), err)
 	}
@@ -1156,7 +1218,7 @@ func TestParseTimelineReadsAMinorAspectRow(t *testing.T) {
 // -R0 1..10 32 33 -RT0 1..10 -RA0 1..13`, Astrolog 8.00).
 func TestTimelineRowNamesACuspPoint(t *testing.T) {
 	withClock(t, Clock{Hours: Hours24, Dates: MonthFirst})
-	rows, err := ParseTimeline(readFixture(t, "tt-cusp-point.txt"), time.UTC, testRegistry(t), testAspects(t))
+	rows, err := parseTimeline(readFixture(t, "tt-cusp-point.txt"), time.UTC, testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatalf("the month with a cusp point does not parse: %v", err)
 	}
@@ -1186,7 +1248,7 @@ func TestParseTimelineReadsPastATitledChartsHeader(t *testing.T) {
 		"\n" +
 		"Transits during May 2026 (ST Zone 1E)\n" +
 		" 5/ 6/2026  9:13am trans    Moon (Cap) Con natal (Cap) Moon (Lunar Return)\n"
-	rows, err := ParseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
+	rows, err := parseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1207,11 +1269,119 @@ func TestParseTimelineReadsPastAnUntitledChartsPlaceLine(t *testing.T) {
 		"\n" +
 		"Transits during Oct 2026 (ST Zone 1E)\n" +
 		"10/ 6/2026 10:29am trans    Moon (Leo) Con natal (Leo) Moon (Lunar Return)\n"
-	rows, err := ParseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
+	rows, err := parseTimeline(out, utcPlusOne, testRegistry(t), testAspects(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rows) != 1 || !strings.Contains(rows[0].Line, "Lunar Return") {
 		t.Errorf("rows = %+v, want the one event", rows)
+	}
+}
+
+// The parser decodes a row's marks once into fields (the void month search's
+// own lines, 2026, `-z -1`, 24-hour clock): every label in order, the phase,
+// the void mark with its hours and minutes, and the line without that mark.
+func TestTimelineRowDecodesItsMarks(t *testing.T) {
+	withClock(t, Clock{})
+	reg, aspects := testRegistry(t), testAspects(t)
+	cases := []struct {
+		line    string
+		labels  []string
+		phase   MoonPhaseKind
+		void    bool
+		voidFor time.Duration
+		bare    string
+	}{
+		{"Tue  2/17/2026 13:01     Sun (Aqu) Con (Aqu) Moon (New Moon) (Annular Solar Eclipse) (v/c 2:07)",
+			[]string{"New Moon", "Annular Solar Eclipse"}, PhaseNew, true, 2*time.Hour + 7*time.Minute,
+			"Tue  2/17/2026 13:01     Sun (Aqu) Con (Aqu) Moon (New Moon) (Annular Solar Eclipse)"},
+		{"Sat  1/ 3/2026 11:02     Sun (Cap) Opp (Can) Moon (Full Moon)",
+			[]string{"Full Moon"}, PhaseFull, false, 0, "Sat  1/ 3/2026 11:02     Sun (Cap) Opp (Can) Moon (Full Moon)"},
+		{"Wed  3/11/2026 10:38     Sun (Pis) Squ (Sag) Moon (Half Moon) (v/c 18:28)",
+			[]string{"Half Moon"}, PhaseHalf, true, 18*time.Hour + 28*time.Minute, "Wed  3/11/2026 10:38     Sun (Pis) Squ (Sag) Moon (Half Moon)"},
+		{"Sat 11/14/2026 19:55    Moon (Cap) Squ (Lib) Venus (v/c 14:28)",
+			nil, PhaseNone, true, 14*time.Hour + 28*time.Minute, "Sat 11/14/2026 19:55    Moon (Cap) Squ (Lib) Venus"},
+		{"Mon  8/31/2026 20:47    Moon (Ari) Opp (Lib) Venus (Partial Occultation)",
+			[]string{"Partial Occultation"}, PhaseNone, false, 0, "Mon  8/31/2026 20:47    Moon (Ari) Opp (Lib) Venus (Partial Occultation)"},
+		{"Sun 11/15/2026 10:24    Moon (Cap) --> Aquarius", nil, PhaseNone, false, 0, "Sun 11/15/2026 10:24    Moon (Cap) --> Aquarius"},
+	}
+	for _, c := range cases {
+		rows, err := parseTimeline(c.line+"\n", utcPlusOne, reg, aspects)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("%q: %d rows, err %v", c.line, len(rows), err)
+		}
+		r := rows[0]
+		if !slices.Equal(r.Labels, c.labels) || r.Phase != c.phase || r.Void != c.void || r.VoidFor != c.voidFor || r.Bare != c.bare {
+			t.Errorf("%q:\n got labels %q phase %d void %v for %v bare %q\nwant labels %q phase %d void %v for %v bare %q",
+				c.line, r.Labels, r.Phase, r.Void, r.VoidFor, r.Bare, c.labels, c.phase, c.void, c.voidFor, c.bare)
+		}
+		if r.Line != c.line {
+			t.Errorf("Line %q, want the printed line", r.Line)
+		}
+	}
+	if !IsPhaseRow(mustRow(t, cases[1].line)) || IsPhaseRow(mustRow(t, cases[3].line)) {
+		t.Error("IsPhaseRow does not follow the decoded phase")
+	}
+}
+
+func mustRow(t *testing.T, line string) TimelineRow {
+	t.Helper()
+	rows, err := parseTimeline(line+"\n", utcPlusOne, testRegistry(t), testAspects(t))
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("%q: %d rows, err %v", line, len(rows), err)
+	}
+	return rows[0]
+}
+
+// TestNoMarkIsReadOutsideTheParser: the void mark and the phase labels are
+// decoded once, by the row parser (timeline.go); no other non-test Go file of
+// the module holds a string that matches either against a raw line.
+func TestNoMarkIsReadOutsideTheParser(t *testing.T) {
+	root := filepath.Join(testPackageDir, "..", "..")
+	parser := filepath.Join(root, "internal", "astrolog", "timeline.go")
+	marks := []string{"(v/c", "v/c ", "New Moon", "Half Moon", "Full Moon"}
+	checked := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if name := d.Name(); path != root && (strings.HasPrefix(name, ".") || name == "testdata" || name == "vendor") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == parser {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		checked++
+		fset := token.NewFileSet()
+		var s scanner.Scanner
+		s.Init(fset.AddFile(path, -1, len(src)), src, nil, 0)
+		for {
+			pos, tok, lit := s.Scan()
+			if tok == token.EOF {
+				break
+			}
+			if tok != token.STRING && tok != token.CHAR {
+				continue
+			}
+			for _, m := range marks {
+				if strings.Contains(lit, m) {
+					t.Errorf("%s: %s holds %q: the parser decodes the marks into fields", fset.Position(pos), lit, m)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked < 100 {
+		t.Fatalf("checked %d Go files; the module has far more", checked)
 	}
 }

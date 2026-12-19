@@ -60,9 +60,9 @@ type KbInput struct {
 // sections: the rest of the table follows, in its own order. Navigation reads
 // the time keys first, then the panels, the rows and paging.
 var globalOrder = []BindingID{
-	BindingOpenCharts, BindingSaveChart, BindingOpenAtlas, BindingHouses, BindingZodiac,
+	BindingOpenCharts, BindingSaveChart, BindingOpenAtlas, BindingGoToMoment, BindingHouses, BindingZodiac,
 	BindingNodes, BindingAspects, BindingBodies, BindingRenderWheel, BindingCopy, BindingSessions,
-	BindingLogConsole, BindingSaveCity, BindingOriginals, BindingConsole, BindingActions,
+	BindingLogConsole, BindingSettings, BindingOriginals, BindingConsole, BindingActions,
 	BindingHelp, BindingQuit, BindingForceQuit,
 }
 
@@ -217,10 +217,12 @@ func OwnerTitle(o Owner) string {
 		return dialog.TitleZodiac
 	case OwnerNodes:
 		return dialog.TitleNodes
-	case OwnerSessions:
-		return dialog.TitleSessions
-	case OwnerExperiments:
-		return dialog.TitleExperiments
+	case OwnerSettings:
+		return "Settings"
+	case OwnerCommandsKey:
+		return dialog.TitleCommandsKey
+	case OwnerColour:
+		return "Colour"
 	case OwnerLog:
 		return dialog.TitleLog
 	case OwnerConsole:

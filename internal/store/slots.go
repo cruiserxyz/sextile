@@ -9,7 +9,7 @@ import (
 	"github.com/cruiserxyz/sextile/pkg/aspect"
 )
 
-// Slot is a single workspace slot. v1 carries primitives directly (no
+// Slot is a single workspace slot. It carries primitives directly (no
 // Chart-record indirection). Floating discriminates the always-present
 // quasi-chart slot (cursor's startup target, time-stepping target) from
 // anchored slots (chart-bearing).
@@ -60,6 +60,32 @@ func NewSlots(when time.Time, place location.PlaceInfo) (*Slots, error) {
 			Floating: true,
 		},
 	}, nil
+}
+
+// Clone is a copy of s that shares nothing with it: every slot, its marks and
+// its kept names are copied. Nil for nil.
+func (s *Slots) Clone() *Slots {
+	if s == nil {
+		return nil
+	}
+	c := &Slots{floating: s.floating.clone(), anchored: make([]*Slot, len(s.anchored))}
+	for i, a := range s.anchored {
+		sl := a.clone()
+		c.anchored[i] = &sl
+	}
+	return c
+}
+
+func (s Slot) clone() Slot {
+	if s.marks != nil {
+		m := make(map[int]aspect.Object, len(s.marks))
+		for k, v := range s.marks {
+			m[k] = v
+		}
+		s.marks = m
+	}
+	s.keptMarks = append([]string(nil), s.keptMarks...)
+	return s
 }
 
 // AddAnchored appends an anchored slot directly above the floating slot.
@@ -220,16 +246,6 @@ func (s *Slots) Floating() Slot {
 	return s.floating
 }
 
-// FloatingAt is a copy of the workspace whose floating slot sits at t. The
-// anchored slots are shared with the receiver and the floating slot's marks
-// too: the copy is for reading what the workspace would answer one step away
-// (the UI's prefetch), never for mutating.
-func (s *Slots) FloatingAt(t time.Time) *Slots {
-	c := *s
-	c.floating.Time = t
-	return &c
-}
-
 // SlotSelected reports persistent selection for a slot index in All order.
 func (s *Slots) SlotSelected(index int) bool {
 	slot := s.slotAt(index)
@@ -296,39 +312,6 @@ func (s *Slots) ComparisonSelected() bool {
 	return s != nil && s.Baseline() != nil && s.floating.selected
 }
 
-// SetComparisonSelected turns the baseline-and-floating comparison on or off.
-// On selects the floating slot and, when no anchored slot is selected, the
-// first anchored slot; off deselects the baseline and the floating slot. It
-// returns false when there is no anchored slot, or when switching on would
-// need a seventh selection.
-func (s *Slots) SetComparisonSelected(selected bool) bool {
-	if s == nil || len(s.anchored) == 0 {
-		return false
-	}
-	if !selected {
-		if b := s.Baseline(); b != nil {
-			b.selected = false
-		}
-		s.floating.selected = false
-		return true
-	}
-	need := 0
-	if s.Baseline() == nil {
-		need++
-	}
-	if !s.floating.selected {
-		need++
-	}
-	if s.SelectedCount()+need > MaxSelectedSlots {
-		return false
-	}
-	if s.Baseline() == nil {
-		s.anchored[0].selected = true
-	}
-	s.floating.selected = true
-	return true
-}
-
 // ObjectSelected reports whether the object with number n is marked within one
 // slot. Marks are deliberately per-slot: marking natal Mars must not silently
 // mark transit Mars.
@@ -365,22 +348,23 @@ func (s *Slots) SelectedObjects(slotIndex int) []aspect.Object {
 	return out
 }
 
-// ToggleObjectSelection flips an object's mark within one slot. The returned
-// bool is the new state; ok is false for an invalid slot or the zero Object.
-func (s *Slots) ToggleObjectSelection(slotIndex int, o aspect.Object) (selected, ok bool) {
+// MarkObject sets whether an object is marked within one slot; marking it
+// twice is marking it once. ok is false for an invalid slot or the zero
+// Object.
+func (s *Slots) MarkObject(slotIndex int, o aspect.Object, marked bool) (ok bool) {
 	slot := s.slotAt(slotIndex)
 	if slot == nil || o == (aspect.Object{}) {
-		return false, false
+		return false
+	}
+	if !marked {
+		delete(slot.marks, o.Number)
+		return true
 	}
 	if slot.marks == nil {
 		slot.marks = make(map[int]aspect.Object)
 	}
-	if _, exists := slot.marks[o.Number]; exists {
-		delete(slot.marks, o.Number)
-		return false, true
-	}
 	slot.marks[o.Number] = o
-	return true, true
+	return true
 }
 
 // KeepMark records a name this Astrolog does not list on one slot, verbatim.
@@ -407,20 +391,6 @@ func (s *Slots) KeptMarks(slotIndex int) []string {
 	return append([]string(nil), slot.keptMarks...)
 }
 
-// CopySelectionsFrom transfers selection by list position (the i-th anchored
-// slot to the i-th anchored slot) and floating to floating. It is used when a
-// location change rebuilds Slots but preserves the logical workspace, and that
-// rebuild preserves the list.
-func (s *Slots) CopySelectionsFrom(previous *Slots) {
-	if s == nil || previous == nil {
-		return
-	}
-	copySlotSelection(&s.floating, &previous.floating)
-	for i := 0; i < len(s.anchored) && i < len(previous.anchored); i++ {
-		copySlotSelection(s.anchored[i], previous.anchored[i])
-	}
-}
-
 func (s *Slots) slotAt(index int) *Slot {
 	if s == nil {
 		return nil
@@ -430,21 +400,6 @@ func (s *Slots) slotAt(index int) *Slot {
 		return nil
 	}
 	return all[index]
-}
-
-func copySlotSelection(dst, src *Slot) {
-	dst.selected = src.selected
-	dst.marks = nil
-	if len(src.marks) > 0 {
-		dst.marks = make(map[int]aspect.Object, len(src.marks))
-		for n, o := range src.marks {
-			dst.marks[n] = o
-		}
-	}
-	dst.keptMarks = append([]string(nil), src.keptMarks...)
-	if len(dst.keptMarks) == 0 {
-		dst.keptMarks = nil
-	}
 }
 
 // SetFloatingTime overwrites the floating slot's Time wholesale. Used
@@ -457,10 +412,19 @@ func copySlotSelection(dst, src *Slot) {
 // It does no calendar arithmetic: the caller has already computed the
 // target moment (lookup.StepMoment); this just stores it.
 // Does nothing if t is zero (defensive — the text commit should
-// always carry a real TransitTime in v1).
+// always carry a real TransitTime).
 func (s *Slots) SetFloatingTime(t time.Time) {
 	if t.IsZero() {
 		return
 	}
 	s.floating.Time = t
+}
+
+// SetFloatingLocation moves the floating slot to place; the anchored slots
+// keep theirs. A place with no time zone changes nothing.
+func (s *Slots) SetFloatingLocation(place location.PlaceInfo) {
+	if !place.HasTimezone() {
+		return
+	}
+	s.floating.Location = place
 }

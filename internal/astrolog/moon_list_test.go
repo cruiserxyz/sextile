@@ -14,7 +14,7 @@ const moonFilterTokens = "-~d Or Equ @u 2 And Gt @v 0 Equ @w 2"
 
 func moonListRequest(t *testing.T) TimelineRequest {
 	t.Helper()
-	req := bandReq(t, hellenistic(), recipe.AspectPolicy{})
+	req := bandReq(t, hellenisticPolicy(), recipe.AspectPolicy{})
 	req.Registry = testRegistry(t)
 	req.AspectRegistry = testAspects(t)
 	req.Voids = noVoids
@@ -55,7 +55,7 @@ func TestMoonSkyArgv(t *testing.T) {
 		bare   = "Sat 10/ 3/2026  1:10am    Moon (Leo) Sex [Lib] Venus"
 		marked = bare + " (v/c 8:17)"
 	)
-	parsed, err := ParseTimeline(marked+"\n", time.UTC, nil, testAspects(t))
+	parsed, err := parseTimeline(marked+"\n", time.UTC, nil, testAspects(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,6 @@ package store
 import (
 	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -73,8 +72,11 @@ var (
 	// record it as its own, so it removed it again.
 	ErrNewFolderPosition = errors.New("The position of the new folder could not be recorded. Nothing was written.")
 	// ErrFolderAppeared: the charts folder was created by another program
-	// while Sextile was creating it.
+	// while Sextile was creating it, or after it was asked to create it.
 	ErrFolderAppeared = errors.New("The charts folder appeared while Sextile was creating it. Nothing was written.")
+	// ErrNoFolder: the charts folder does not exist and the door was not told
+	// to create it.
+	ErrNoFolder = errors.New("The charts folder does not exist. Nothing was written.")
 	// ErrFolderBusy: another Sextile window holds this charts folder's writing
 	// lock. Reading stays free.
 	ErrFolderBusy = errors.New("Another Sextile window writes this charts folder. Nothing was written.")
@@ -430,11 +432,6 @@ var appendJournal = func(chartsDir, act, file, before, after, backup string) err
 	return f.Sync()
 }
 
-func sha(b []byte) string {
-	s := sha256.Sum256(b)
-	return hex.EncodeToString(s[:])
-}
-
 // BackupName is the dated copy's base name: the file's stem (one final `.as`
 // removed) and the UTC stamp YYYYMMDDTHHMMSSZ, ending in `.as`.
 func BackupName(file string, stamp time.Time) string {
@@ -467,14 +464,13 @@ var folderLocks = struct {
 	sync.Mutex
 	held        map[string]*os.File
 	unsupported map[string]bool
-	noted       map[string]bool
-}{held: map[string]*os.File{}, unsupported: map[string]bool{}, noted: map[string]bool{}}
+}{held: map[string]*os.File{}, unsupported: map[string]bool{}}
 
 // ClaimFolder takes this process's writing lock on chartsDir, or answers
 // ErrFolderBusy when another process holds it. The lock is a flock on
 // BackupDir(chartsDir)+".writer.lock", beside the journal, held until the
 // process exits. Where the filesystem cannot lock, nothing is held and the
-// writes go on (FolderLockNote says so once).
+// writes go on: no write here replaces a file it has not read.
 func ClaimFolder(chartsDir string) error {
 	id := FolderID(chartsDir)
 	if !validFolderID(id) {
@@ -503,21 +499,32 @@ func ClaimFolder(chartsDir string) error {
 	return nil
 }
 
-// FolderLockNote is, once per charts folder, the large log's line when that
-// folder's filesystem cannot lock; "" otherwise.
-func FolderLockNote(chartsDir string) string {
-	id := FolderID(chartsDir)
-	folderLocks.Lock()
-	defer folderLocks.Unlock()
-	if !folderLocks.unsupported[id] || folderLocks.noted[id] {
-		return ""
-	}
-	folderLocks.noted[id] = true
-	return "charts folder: this disk cannot lock a file. Do not save from two windows at once"
+// Door is the one type whose methods reach a charts folder.
+type Door struct {
+	dir    string
+	making Making
 }
 
-// Door is the one type whose methods reach a charts folder.
-type Door struct{ dir string }
+// Making is what Place may do with a charts folder that does not exist: the
+// astrologer's answer to the question before it is created.
+type Making int
+
+const (
+	// MakeNone refuses a folder that does not exist (ErrNoFolder).
+	MakeNone Making = iota
+	// MakeOnce creates the folder and records no position: Yes.
+	MakeOnce
+	// MakeAlways creates the folder and records it as add: Always.
+	MakeAlways
+)
+
+// Making is the door told what to do with a charts folder that does not
+// exist. Told to create one, it refuses a folder that exists by then
+// (ErrFolderAppeared): what was agreed to was creating it.
+func (d Door) Making(m Making) Door {
+	d.making = m
+	return d
+}
 
 // OriginalsDoor is the door to chartsDir. The directory is resolved once by the
 // caller and handed in, so a save checks, shows and writes one place.
@@ -536,7 +543,8 @@ func (d Door) journalFailed(err error, file, before, after, backup string) error
 
 // Place puts record into the charts folder as <slug>.as and returns the path.
 // It never replaces a file (ErrChartExists). A folder that does not exist is
-// created and recorded as add before anything is placed in it.
+// created only when the door was told to (Making), and recorded as add only
+// for MakeAlways.
 func (d Door) Place(slug string, record []byte) (string, error) {
 	if slug == "" {
 		return "", fmt.Errorf("store: Place: empty slug")
@@ -550,25 +558,30 @@ func (d Door) Place(slug string, record []byte) (string, error) {
 	if d.protected() {
 		return "", ErrOriginalsProtected
 	}
-	if err := d.makeOwnFolder(); err != nil {
+	undo, err := d.makeOwnFolder()
+	if err != nil {
 		return "", err
 	}
 	file := slug + ChartFileExt
-	after := sha(record)
+	after := SumOf(record)
 	if err := appendJournal(d.dir, actAdd, file, "-", after, "-"); err != nil {
+		undo()
 		return "", fmt.Errorf("%w: %v", ErrJournal, err)
 	}
 	path, err := d.place(slug, record)
 	if err != nil {
+		undo()
 		return "", d.journalFailed(err, file, "-", after, "-")
 	}
 	return path, nil
 }
 
-// makeOwnFolder creates the charts folder when it does not exist, then writes
-// its line as add. If the line cannot be written it removes the folders it
-// created, while they are empty, and refuses.
-func (d Door) makeOwnFolder() error {
+// makeOwnFolder creates the charts folder when the door was told to and it
+// does not exist, then, for MakeAlways, writes its line as add. If the line
+// cannot be written it removes the folders it created, while they are empty,
+// and refuses. undo takes back what it did, for a write that fails after it:
+// the folders it created while they are empty, and the add line it wrote.
+func (d Door) makeOwnFolder() (undo func(), err error) {
 	var missing []string
 	for p := filepath.Clean(d.dir); ; p = filepath.Dir(p) {
 		if _, err := statPath(p); !errors.Is(err, fs.ErrNotExist) {
@@ -579,13 +592,19 @@ func (d Door) makeOwnFolder() error {
 			break
 		}
 	}
-	if len(missing) == 0 {
-		return nil
+	nothing := func() {}
+	switch {
+	case len(missing) == 0 && d.making != MakeNone:
+		return nothing, ErrFolderAppeared
+	case len(missing) == 0:
+		return nothing, nil
+	case d.making == MakeNone:
+		return nothing, ErrNoFolder
 	}
 	var made []string
-	undo := func() {
+	unmake := func() {
 		for i := len(made) - 1; i >= 0; i-- {
-			os.Remove(made[i]) // a folder that is not empty stays
+			syscall.Rmdir(made[i]) // only an empty folder: a file or a folder that is not empty stays
 		}
 	}
 	for i := len(missing) - 1; i >= 0; i-- {
@@ -597,20 +616,90 @@ func (d Door) makeOwnFolder() error {
 		case errors.Is(err, fs.ErrExist) && i == 0:
 			// Another program made the charts folder meanwhile: it is not
 			// Sextile's own, and nothing is placed in it on that claim.
-			undo()
-			return ErrFolderAppeared
+			unmake()
+			return nothing, ErrFolderAppeared
 		case errors.Is(err, fs.ErrExist):
 		default:
-			undo()
-			return fmt.Errorf("store: Place: %w", err)
+			unmake()
+			return nothing, fmt.Errorf("store: Place: %w", err)
 		}
 		beforeMkdir()
 	}
-	if err := setOwnPosition(d.dir); err != nil {
-		undo()
-		return fmt.Errorf("%w (%v)", ErrNewFolderPosition, err)
+	if d.making != MakeAlways {
+		return unmake, nil
 	}
-	return nil
+	before := ReadPosition(d.dir)
+	_, statErr := os.Lstat(PositionFile())
+	fileWasThere := statErr == nil
+	if err := setOwnPosition(d.dir); err != nil {
+		unmake()
+		return nothing, fmt.Errorf("%w (%v)", ErrNewFolderPosition, err)
+	}
+	return func() {
+		if !before.HasLine || before.Stored != PositionAdd {
+			undoOwnPosition(d.dir, before, fileWasThere)
+		}
+		unmake()
+	}, nil
+}
+
+// undoOwnPosition takes back the add line a failed save wrote for chartsDir,
+// under the position file's lock and only while that line is still add: the
+// folder's line goes back to what it was before (none, or its word), and
+// every other byte of the file stays as it is now. A file this save made, and
+// that holds nothing else now, is taken back whole.
+func undoOwnPosition(chartsDir string, before PositionRead, fileWasThere bool) {
+	id, ok := positionIdentity(chartsDir)
+	if !ok {
+		return
+	}
+	path := PositionFile()
+	lock, unsupported, err := takePositionLock(path + ".lock")
+	if err != nil {
+		return
+	}
+	if !unsupported {
+		defer lock.Close()
+	}
+	now, err := positionFileBytes(path)
+	if err != nil {
+		return
+	}
+	if words := lineWords(now, id); len(words) != 1 || words[0] != string(PositionAdd) {
+		return
+	}
+	next := withoutLine(now, id)
+	if before.HasLine {
+		if next, err = withLine(now, id, string(before.Stored), false); err != nil {
+			return
+		}
+	}
+	if !fileWasThere && len(next) == 0 {
+		if os.Remove(path) == nil {
+			syncDir(filepath.Dir(path))
+		}
+		return
+	}
+	tmp, err := writePositionTemp(filepath.Dir(path), next)
+	if err != nil {
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return
+	}
+	syncDir(filepath.Dir(path))
+}
+
+// withoutLine is b without id's lines.
+func withoutLine(b []byte, id string) []byte {
+	var out strings.Builder
+	for _, l := range splitPositionFile(b) {
+		if !(l.isLine && l.id == id) {
+			out.WriteString(l.text)
+		}
+	}
+	return []byte(out.String())
 }
 
 // beforeMkdir runs between the folders the door creates: a test makes the
@@ -720,7 +809,7 @@ func (d Door) Replace(file string, original, record []byte, stamp time.Time) (st
 	if err := d.keepDatedCopy(name, original); err != nil {
 		return "", err
 	}
-	before, after := sha(original), sha(record)
+	before, after := SumOf(original), SumOf(record)
 	if err := appendJournal(d.dir, actChange, base, before, after, name); err != nil {
 		return "", fmt.Errorf("%w: %v", ErrJournal, err)
 	}

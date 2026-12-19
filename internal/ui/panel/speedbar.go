@@ -1,13 +1,13 @@
 package panel
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/cruiserxyz/sextile/internal/lookup"
 	"github.com/cruiserxyz/sextile/internal/ui/term"
 	"github.com/cruiserxyz/sextile/pkg/aspect"
 )
@@ -26,16 +26,9 @@ const (
 // barRamp is the 9-level partial-block ramp (index 0..8 = empty..full).
 var barRamp = [9]string{" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"}
 
-// VelocityBar renders the 4-cell velocity field: position 0 is the retrograde
-// glyph (℞) or a space, followed by a 3-cell magnitude bar. Angles return four
-// spaces (the -v0 ratio is meaningless for them). When UseColor, the bar is
-// tinted with the direction gradient. A slow direct body's S/R and S/D marks
-// replace the bar elsewhere (stationMark, D38); this function only draws the
-// bar and ℞.
-func VelocityBar(speed float64, angle, useColor bool) string {
-	if angle {
-		return "    "
-	}
+// VelocityBar is a speed's 3-cell magnitude bar, tinted with the direction
+// gradient when useColor.
+func VelocityBar(speed float64, useColor bool) string {
 	retro := math.Signbit(speed) // Astrolog's R, including -0.000 (C12)
 	ratio := math.Abs(speed)
 
@@ -52,15 +45,11 @@ func VelocityBar(speed float64, angle, useColor bool) string {
 	normalized := math.Sqrt(t)
 	fillUnits := 1 + int(math.Round(normalized*float64(barCells*barSubLevels-1)))
 
-	pos0 := " "
-	if retro {
-		pos0 = "℞"
-	}
 	bar := RenderBarCells(fillUnits)
 	if useColor {
 		bar = lipgloss.NewStyle().Foreground(BarColor(retro, normalized)).Render(bar)
 	}
-	return pos0 + bar
+	return bar
 }
 
 // RenderBarCells fills barCells cells (barSubLevels sublevels each) up to
@@ -100,9 +89,13 @@ func BarColor(retro bool, normalized float64) lipgloss.Color {
 // StationMarkCells is a station mark's three cells in place of the bar: "S/R"
 // or "S/D", red like the retrograde gradient and deepest at a speed of exactly
 // zero (stop round((1 - speed/0.05) * 6), clamped to the gradient's seven
-// stops). With colours off it is plain text (the specification C8).
-func StationMarkCells(mark lookup.Station, speed float64, useColor bool) string {
+// stops), or the faint question mark of a failed search. With colours off it is
+// plain text (the specification C8).
+func StationMarkCells(mark Station, speed float64, useColor bool) string {
 	text := mark.String()
+	if mark == StationUnknown {
+		return faintCells(text, useColor)
+	}
 	if !useColor {
 		return text
 	}
@@ -122,30 +115,56 @@ const (
 // moonLaneCells is the Moon's three cells in place of the bar: the void mark
 // plain, nothing, or a faint dot or question mark. Colours off: the same text.
 func moonLaneCells(word string, useColor bool) string {
+	return faintCells(word, useColor && (word == MoonLanePending || word == MoonLaneFailed))
+}
+
+// faintCells is word in the lane's three cells, faint when faint is set.
+func faintCells(word string, faint bool) string {
 	cells := word + strings.Repeat(" ", max(0, 3-utf8.RuneCountInString(word)))
-	if useColor && (word == MoonLanePending || word == MoonLaneFailed) {
+	if faint {
 		return term.SGRFaint + cells + term.SGRReset
 	}
 	return cells
 }
 
-// speedField is velocityBar for one Bodies row: the bar, the Moon's lane word,
-// or the station mark in
-// its three cells when the row carries one (the ℞ cell stays blank). An entered
-// station row's word (ov.forced) outranks the rule's mark and is drawn at the
-// deepest red. Angles never carry a mark.
-func speedField(p aspect.Position, ov HouseOverlay, angle, useColor bool) string {
-	if angle {
-		return VelocityBar(p.Speed, angle, useColor)
+// SpeedFigure is a speed as Astrolog's listing prints it: the sign and the
+// first five characters of its size, "-0.026" or "+13.18", six in all.
+func SpeedFigure(speed float64) string {
+	sign := "+"
+	if math.Signbit(speed) {
+		sign = "-"
+	}
+	return sign + fmt.Sprintf("%.7f", math.Abs(speed))[:5]
+}
+
+// speedField is one Bodies row's ℞ cell and its speed lane: the bar, or
+// Astrolog's figure under --accessible; else the Moon's lane word or the
+// station mark in their place, the ℞ cell then blank. An entered station row's
+// word (ov.Forced) outranks the rule's mark and is drawn at the deepest red. An
+// angle has neither: its -v0 ratio means nothing.
+func speedField(p aspect.Position, ov HouseOverlay, cfg term.Style) (rx, lane string) {
+	const blank = "   "
+	if IsAngle(p.Object) {
+		return " ", blank
+	}
+	rx = " "
+	if math.Signbit(p.Speed) {
+		rx = "℞"
+	}
+	if ov.NoSpeedLane { // the ℞ cell is Astrolog's own R; only the lane goes blank
+		return rx, blank
 	}
 	if word, ok := ov.MoonLane[p.Object.Number]; ok {
-		return " " + moonLaneCells(word, useColor)
+		return " ", moonLaneCells(word, cfg.UseColor())
 	}
-	if word := ov.Forced[p.Object.Number]; word != lookup.StationNone {
-		return " " + StationMarkCells(word, 0, useColor)
+	if word := ov.Forced[p.Object.Number]; word != StationNone {
+		return " ", StationMarkCells(word, 0, cfg.UseColor())
 	}
-	if mark := ov.Stations[p.Object.Number]; mark != lookup.StationNone {
-		return " " + StationMarkCells(mark, p.Speed, useColor)
+	if mark := ov.Stations[p.Object.Number]; mark != StationNone {
+		return " ", StationMarkCells(mark, p.Speed, cfg.UseColor())
 	}
-	return VelocityBar(p.Speed, angle, useColor)
+	if cfg.UseASCII() {
+		return rx, SpeedFigure(p.Speed)
+	}
+	return rx, VelocityBar(p.Speed, cfg.UseColor())
 }

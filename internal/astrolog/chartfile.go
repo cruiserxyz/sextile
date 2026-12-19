@@ -2,13 +2,16 @@ package astrolog
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cruiserxyz/sextile/internal/recipe"
@@ -117,12 +120,13 @@ func scanChartSwitches(text string) chartSwitches {
 	walk:
 		for i := 0; i < len(toks); i++ {
 			w := toks[i]
+			if endsLine(w) {
+				break walk
+			}
 			if w != "" && strings.IndexByte("-/_=:", w[0]) >= 0 {
 				w = w[1:]
 			}
 			switch {
-			case strings.HasPrefix(w, ";"):
-				break walk
 			case momentArgs[w] > 0:
 				// Its arguments, or what is left of the line: a line too
 				// short for Astrolog still lists, and fails at pick time.
@@ -291,9 +295,29 @@ func ClassifyFileSwitch(tok string) FileSwitchClass {
 // starts at the first byte that is not a control character (bytes from 0x80
 // count as control there: Astrolog compares a signed char) and runs to the next
 // control character other than the tab; one byte after a line end that is not
-// a newline is dropped too, as its reader does.
+// a newline is dropped too, as its reader does. Bytes 0xff that end a line are
+// no part of it: Astrolog drops one, for Windows Notepad's files (io.cpp:283),
+// but keeps it at the end of a file without a line end, where Sextile drops it
+// too.
 func chartFileLines(text string) []string {
 	var lines []string
+	for _, l := range numberedLines(text) {
+		lines = append(lines, l.text)
+	}
+	return lines
+}
+
+// fileLine is one line as Astrolog's reader sees it, and its number as a text
+// editor counts, from 1.
+type fileLine struct {
+	text   string
+	number int
+}
+
+// numberedLines is chartFileLines with each line's number.
+func numberedLines(text string) []fileLine {
+	var lines []fileLine
+	number, counted := 1, 0
 	i := 0
 	for i < len(text) {
 		for i < len(text) && (text[i] < ' ' || text[i] >= 0x80) {
@@ -307,7 +331,13 @@ func chartFileLines(text string) []string {
 			i++
 		}
 		end := i
-		lines = append(lines, text[start:end])
+		ended := text[counted:start]
+		number += strings.Count(ended, "\n") + strings.Count(ended, "\r") - strings.Count(ended, "\r\n")
+		counted = start
+		for text[end-1] == 0xff { // never the line's first byte
+			end--
+		}
+		lines = append(lines, fileLine{text: text[start:end], number: number})
 		if i < len(text) && text[i] != '\n' {
 			i++
 		}
@@ -470,29 +500,10 @@ func qbMonthDay(monthField, dayField string, year int) (int, int) {
 		}
 	}
 	day, err := strconv.Atoi(dayField)
-	if err != nil || month < 1 || month > 12 || day < 1 || day > qbDaysIn(year, month) {
+	if err != nil || month < 1 || month > 12 || day < 1 || day > dayInMonth(month, year) {
 		return 0, 0
 	}
 	return month, day
-}
-
-// qbDaysIn is the length of a month in astrolog's calendar: Julian before
-// 1582, Gregorian from it.
-func qbDaysIn(year, month int) int {
-	switch month {
-	case 2:
-		leap := year%4 == 0
-		if year >= 1582 {
-			leap = leap && (year%100 != 0 || year%400 == 0)
-		}
-		if leap {
-			return 29
-		}
-		return 28
-	case 4, 6, 9, 11:
-		return 30
-	}
-	return 31
 }
 
 // afterChartFileRead is a test seam between Go's read of a chart file and the
@@ -522,21 +533,147 @@ func ResolveChartFile(ctx context.Context, path string) (ChartFile, error) {
 
 // ResolveChartBytes is ResolveChartFile on a record held in memory; name only
 // labels its errors. Astrolog reads a private copy outside the charts folder.
+//
+// Astrolog reads one record once a run: the answer to a record already read,
+// under the same Astrolog, is the one Astrolog gave then (chartReads). The
+// key is the bytes' sha256 with all else the read hangs on: the binary, its
+// folders' files and every astrolog.as it may read, the environment it reads
+// them by (currentWho), and the read's own switches. A changed file, or a
+// changed Astrolog, is another key and is read again; a read that failed is
+// not kept; and where Sextile cannot fingerprint Astrolog, nothing is kept.
 func ResolveChartBytes(ctx context.Context, raw []byte, path string) (ChartFile, error) {
+	sum := sha256.Sum256(raw)
+	key, keyed := chartReadKey(ctx, sum)
+	if keyed {
+		if r, ok := chartReads.answer(key); ok {
+			// a call cancelled before it was answered is answered as Astrolog
+			// would answer it: not at all
+			if err := ctx.Err(); err != nil {
+				return ChartFile{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
+			}
+			heard(sum, true, r.atZero)
+			return r.cf, nil
+		}
+	}
+	r, err := resolveChartBytes(ctx, raw, path)
+	if err != nil {
+		return ChartFile{}, err
+	}
+	heard(sum, false, r.atZero)
+	// an answer whose read at 0°N 0°E failed lacks the system the file asks
+	// for: it is given, never kept
+	if keyed && r.whole {
+		chartReads.keep(key, r)
+	}
+	return r.cf, nil
+}
+
+// heard tells ChartReadHeard of a record answered.
+func heard(sum [sha256.Size]byte, again, atZero bool) {
+	if ChartReadHeard != nil {
+		ChartReadHeard(sum, again, atZero)
+	}
+}
+
+// ForgetChartReads empties the run's answers, as a new run starts: the judge's
+// restart of the screen in its own process.
+func ForgetChartReads() {
+	chartReads.mu.Lock()
+	clear(chartReads.byID)
+	chartReads.mu.Unlock()
+}
+
+// chartReadKey is a record's key in the run's answers; false when Astrolog
+// cannot be fingerprinted, or the call runs under an environment of its own.
+func chartReadKey(ctx context.Context, sum [sha256.Size]byte) ([sha256.Size]byte, bool) {
+	if ctx.Value(spawnEnvKey{}) != nil {
+		return [sha256.Size]byte{}, false
+	}
+	w, ok := currentWho()
+	if !ok {
+		return [sha256.Size]byte{}, false
+	}
+	h := sha256.New()
+	h.Write(sum[:])
+	for _, part := range [][]string{{w.bin, w.home, w.env, w.files}, CallHead(), reformPin, {flagMainShow}, boxPins} {
+		for _, a := range part {
+			h.Write([]byte(a))
+			h.Write([]byte{0})
+		}
+		h.Write([]byte{1})
+	}
+	var key [sha256.Size]byte
+	h.Sum(key[:0])
+	return key, true
+}
+
+// ChartReadHeard, when set, hears each record ResolveChartBytes answered:
+// its sha256, whether the answer is an earlier read's (again) or Astrolog's
+// read now, and whether that read asked Astrolog a second time, at 0°N 0°E
+// (atZero). A failed read is not heard. The package's tests set it; the
+// program never does.
+var ChartReadHeard func(sum [sha256.Size]byte, again, atZero bool)
+
+// chartMemo is the run's answers to the chart records Astrolog has read, by
+// chartReadKey. off leaves every read to Astrolog (the package's own tests,
+// which ask Astrolog under other host files).
+type chartMemo struct {
+	mu   sync.Mutex
+	off  bool
+	byID map[[sha256.Size]byte]chartRead
+}
+
+// chartRead is one read's answer: the chart, whether the read asked Astrolog
+// at 0°N 0°E too, and whether every part of it was answered.
+type chartRead struct {
+	cf     ChartFile
+	atZero bool
+	whole  bool
+}
+
+var chartReads = &chartMemo{byID: map[[sha256.Size]byte]chartRead{}}
+
+// answer is the kept answer to a record, a copy the caller may change.
+func (c *chartMemo) answer(key [sha256.Size]byte) (chartRead, bool) {
+	c.mu.Lock()
+	r, ok := c.byID[key]
+	ok = ok && !c.off
+	c.mu.Unlock()
+	if !ok {
+		return chartRead{}, false
+	}
+	r.cf.Notes = slices.Clone(r.cf.Notes)
+	return r, true
+}
+
+// keep keeps a record's answer, a copy of it.
+func (c *chartMemo) keep(key [sha256.Size]byte, r chartRead) {
+	r.cf.Notes = slices.Clone(r.cf.Notes)
+	c.mu.Lock()
+	if !c.off {
+		c.byID[key] = r
+	}
+	c.mu.Unlock()
+}
+
+func resolveChartBytes(ctx context.Context, raw []byte, path string) (chartRead, error) {
 	if KindOfPrefix(raw) != FileChart {
-		return ChartFile{}, fmt.Errorf("astrolog: ResolveChartFile: %q is not an astrolog chart-info file (no @AI header)", path)
+		return chartRead{}, fmt.Errorf("astrolog: ResolveChartFile: %q is not an astrolog chart-info file (no @AI header)", path)
 	}
 	// Astrolog reads only the guarded copy: the file's chart lines, never a
 	// switch that acts outside the chart (GuardChartFile).
 	text, notes, err := guardChart(string(raw))
 	if err != nil {
-		return ChartFile{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
+		return chartRead{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
 	}
 	sw := scanChartSwitches(text)
 	if _, ok := sw.lastMoment(); !ok {
-		return ChartFile{}, fmt.Errorf("astrolog: ResolveChartFile: %q sets no moment", path)
+		return chartRead{}, fmt.Errorf("astrolog: ResolveChartFile: %q sets no moment", path)
 	}
 	afterChartFileRead()
+	if notes, err = checkLeftOut(ctx, string(raw), text, notes); err != nil {
+		return chartRead{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
+	}
 
 	// `-c 22` (Null) goes BEFORE -i: a house line in the file overrides it, so
 	// the box names the file's own system, and a file with none prints Null.
@@ -549,12 +686,12 @@ func ResolveChartBytes(ctx context.Context, raw []byte, path string) (ChartFile,
 	// pair one client's name with another's birth (C0, N28).
 	dir, err := privateTempDir("sextile-chartfile-*")
 	if err != nil {
-		return ChartFile{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
+		return chartRead{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	private := filepath.Join(dir, "chart.as")
 	if err := os.WriteFile(private, []byte(text), 0o600); err != nil {
-		return ChartFile{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
+		return chartRead{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
 	}
 	// The reform date is pinned BEFORE -i: the file's own -qb fields are turned
 	// into a Julian Day by the rule in force when they are read, and a host
@@ -570,12 +707,12 @@ func ResolveChartBytes(ctx context.Context, raw []byte, path string) (ChartFile,
 	argv = append(argv, boxPins...)
 	out, _, err := spawn(ctx, newExempt("chart-file read: -c 22 -i <path> -R0 -w <box pins> reads a chart RECORD (moment, place, house system) from the centre box; -R0 restricts every object, so it prints no bodies or aspects", argv...))
 	if err != nil {
-		return ChartFile{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
+		return chartRead{}, fmt.Errorf("astrolog: ResolveChartFile: %w", err)
 	}
 	_, placeLabel := sw.labels()
 	box, err := readCentreBox(out, placeLabel != "")
 	if err != nil {
-		return ChartFile{}, fmt.Errorf("astrolog: ResolveChartFile: the chart box for %q was not understood: %w", path, err)
+		return chartRead{}, fmt.Errorf("astrolog: ResolveChartFile: the chart box for %q was not understood: %w", path, err)
 	}
 
 	cf := ChartFile{
@@ -592,7 +729,9 @@ func ResolveChartBytes(ctx context.Context, raw []byte, path string) (ChartFile,
 	}
 	cf.Name, cf.PlaceLabel = sw.labels()
 	cf.Nodes, cf.NodesStated = FileNodeForm(string(raw))
+	r := chartRead{whole: true}
 	if strings.HasSuffix(box.houses, substituteHouses) {
+		r.atZero, r.whole = true, false
 		// Astrolog casts Porphyry in place of a system it cannot cast at the
 		// file's place, and the box names the one it cast. The same read at
 		// 0°N 0°E, where every system is defined, names the one the file
@@ -602,8 +741,11 @@ func ResolveChartBytes(ctx context.Context, raw []byte, path string) (ChartFile,
 		asked := append(append([]string(nil), argv[:len(argv)-len(boxPins)]...), "-zl", "0:00E", "0:00N")
 		asked = append(asked, boxPins...)
 		if out, _, err := spawn(ctx, newExempt("chart-file read at 0N 0E: the house system the file names, which Astrolog may not cast at the file's own place", asked...)); err == nil {
-			if at, err := readCentreBox(out, placeLabel != ""); err == nil && at.houses != box.houses {
-				cf.HouseNameAsked = at.houses
+			if at, err := readCentreBox(out, placeLabel != ""); err == nil {
+				r.whole = true
+				if at.houses != box.houses {
+					cf.HouseNameAsked = at.houses
+				}
 			}
 		}
 	}
@@ -612,7 +754,8 @@ func ResolveChartBytes(ctx context.Context, raw []byte, path string) (ChartFile,
 		name = cf.HouseNameAsked
 	}
 	cf.Houses, cf.HasHouses = recipe.ParseHouseSystem(name)
-	return cf, nil
+	r.cf = cf
+	return r, nil
 }
 
 // substituteHouses is the system Astrolog casts in place of one it cannot

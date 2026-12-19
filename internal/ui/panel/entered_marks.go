@@ -1,10 +1,11 @@
 package panel
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/cruiserxyz/sextile/internal/astrologstyle"
-	"github.com/cruiserxyz/sextile/internal/lookup"
+	"github.com/cruiserxyz/sextile/internal/question"
 	"github.com/cruiserxyz/sextile/internal/ui/menu"
 	"github.com/cruiserxyz/sextile/internal/ui/term"
 	"github.com/cruiserxyz/sextile/pkg/aspect"
@@ -16,7 +17,7 @@ import (
 // the scene on every paint (EnteredMark below) and never stored, so it cannot
 // outlive the row it came from; the zero value marks nothing.
 //
-// The names were resolved on the Astrolog side (lookup.TimelineRow.Resolved):
+// The names were resolved on the Astrolog side (question.TimelineRow.Resolved):
 // the ui only compares the resolved values.
 type EnteredMark struct {
 	// Tab is the Aspects Tab the cell mark belongs to: `Aspects` for a sky row,
@@ -28,9 +29,8 @@ type EnteredMark struct {
 	ChartRow     bool
 	First, Other aspect.Object // the row's first object (transiting) and second (natal)
 	Kind         aspect.AspectKind
-	// Colour is Astrolog's colour of the marked cell's aspect glyph, set only by
-	// the enter-colour experiment (Coloured): the cell's orb and the led Bodies
-	// row's name and degrees are drawn in it. Empty draws today's frame.
+	// Colour is Astrolog's colour of the marked cell's aspect glyph (Coloured):
+	// the cell's orb and the led Bodies row's name and degrees are drawn in it.
 	Colour astrologstyle.SGR
 }
 
@@ -45,8 +45,26 @@ func (k EnteredMark) ownCell(a aspect.Aspect) bool {
 
 // crossCell is whether a cross cell is the row's: the natal object of chart k on
 // the left, the transiting object on the right.
-func (k EnteredMark) crossCell(a lookup.OverlayAspect) bool {
+func (k EnteredMark) crossCell(a question.OverlayAspect) bool {
 	return k.Tab != "" && k.ChartRow && a.Kind == k.Kind && a.NatalObject == k.Other && a.TransitObject == k.First
+}
+
+// IsCell is whether a drawn cell is the row's: a cross cell prints the
+// transiting object first; the chart's own has the two in either order.
+func (k EnteredMark) IsCell(c AspectCell) bool {
+	if k.Tab == "" || c.Kind != k.Kind {
+		return false
+	}
+	return (c.First == k.First && c.Second == k.Other) || (!k.ChartRow && c.First == k.Other && c.Second == k.First)
+}
+
+// Holds says whether the list the mark's tab draws holds its cell: the own
+// list for a sky row, the cross list for a chart row.
+func (k EnteredMark) Holds(own []aspect.Aspect, cross []question.OverlayAspect) bool {
+	if k.ChartRow {
+		return slices.ContainsFunc(cross, k.crossCell)
+	}
+	return slices.ContainsFunc(own, k.ownCell)
 }
 
 // BoldCell makes a formatted waterfall cell bold: Astrolog's own colours stay
@@ -66,7 +84,7 @@ func BoldCell(entry string) string {
 // own list on a sky row's tab, the cross list on a chart row's. A mark whose
 // cell is not in its list, or whose style is not at hand (no identity in the
 // loaded styles), stays as it was.
-func (k EnteredMark) Coloured(own []aspect.Aspect, ownStyles astrologstyle.Aspects, cross []lookup.OverlayAspect, crossStyles astrologstyle.Aspects) EnteredMark {
+func (k EnteredMark) Coloured(own []aspect.Aspect, ownStyles astrologstyle.Aspects, cross []question.OverlayAspect, crossStyles astrologstyle.Aspects) EnteredMark {
 	if k.Tab == "" {
 		return k
 	}

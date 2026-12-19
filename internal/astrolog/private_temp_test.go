@@ -17,11 +17,10 @@ import (
 )
 
 // A TMPDIR inside the charts folder puts nothing there: a chart read, a save's
-// record and a rename's record all use Sextile's private temp folder.
+// record, a rename's record and the pool's Astrolog all use Sextile's private
+// temp folder.
 func TestTempFilesIgnoreTMPDIR(t *testing.T) {
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog is not on PATH")
-	}
+	needAstrolog(t)
 	charts := t.TempDir()
 	src := filepath.Join(charts, "Anna.as")
 	if err := os.WriteFile(src, []byte("@AI780  ; Astrolog chart info.\n-qb Sep 23 2026 2:06 DT 1E   8:48E 53:04N\n-zi \"Anna\" \"Bremen\"\n"), 0o600); err != nil {
@@ -47,6 +46,14 @@ func TestTempFilesIgnoreTMPDIR(t *testing.T) {
 	}
 	if _, err := RetitleRecord(context.Background(), src, "Anna Two", "Bremen"); err != nil {
 		t.Fatal(err)
+	}
+	in, err := startInstance(context.Background(), askTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.kill()
+	if during := folderSnapshot(t, charts); during != before {
+		t.Errorf("while the pool's Astrolog ran, the charts folder held\n%s", during)
 	}
 	listing, err := os.ReadFile(log)
 	if err != nil {

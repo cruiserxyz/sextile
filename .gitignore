@@ -1,10 +1,5 @@
-# Go build artefacts
+# the launcher's --no-docker build
 /bin/
-*.test
-*.out
-/dist/
-
-# Secrets and local scratch
-.env
 /tmp/
-/*.png
+__pycache__/
+.obsidian/

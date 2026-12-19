@@ -5,11 +5,15 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cruiserxyz/sextile/internal/recipe"
 )
 
 // hostileCharts are chart files that try to make Astrolog act outside the
@@ -190,5 +194,122 @@ func TestGuardRefusesACentreOrDerivedChart(t *testing.T) {
 		if !errors.As(err, &refused) || refused.Switch != tc.sw || refused.Asks != tc.asks {
 			t.Errorf("%q: %+v (%v), want a refusal of %s asking for %q", tc.line, refused, err, tc.sw, tc.asks)
 		}
+	}
+}
+
+// dirListing is the names under dir, recursively, for a before and after.
+func dirListing(t *testing.T, dir string) []string {
+	t.Helper()
+	var names []string
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		names = append(names, p)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+// A `-X...` switch in a chart file never makes Astrolog write a
+// path, through any reader of a chart file. Every path lies inside t.TempDir().
+func TestChartFileOutputSwitchesWriteNothing(t *testing.T) {
+	needAstrolog(t)
+	const head = "@AI800\n-qb Dec 27 1571 14:37 ST LMT 8:52E 48:45N\n"
+	cases := map[string]string{
+		"-Xo":            "-Xo %s\n",
+		"-Xb -Xo":        "-Xb -Xo %s\n",
+		"-Xb then -Xo":   "-Xb\n-Xo %s\n",
+		"-Xo then -Xb":   "-Xo %s -Xb\n",
+		"=Xo":            "=Xo %s\n",
+		"_Xb =Xo":        "_Xb =Xo %s\n",
+		"quoted path":    "-Xb -Xo \"%s\"\n",
+		"node and -Xo":   "-Yn -Xb -Xo %s\n",
+		"bare -X":        "-X\n",
+		"-Xb alone":      "-Xb\n",
+		"-Xw size":       "-Xb -Xw 40 40 -Xo %s\n",
+		"after comment":  "; note\n-Xb -Xo %s\n",
+		"-Xo trailing -": "-Xb -Xo %s -\n",
+	}
+	for name, line := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "written.bmp")
+			text := head + line
+			if strings.Contains(line, "%s") {
+				text = head + strings.ReplaceAll(line, "%s", target)
+			}
+			before := dirListing(t, dir)
+			check := func(via string) {
+				t.Helper()
+				if got := dirListing(t, dir); !slices.Equal(got, before) {
+					t.Errorf("%s: the folder changed: %q, was %q", via, got, before)
+				}
+			}
+			ctx := context.Background()
+
+			guarded, _, gerr := GuardChartFile(text)
+			t.Logf("guard: err=%v", gerr)
+			if gerr == nil && strings.Contains(guarded, "X") {
+				t.Errorf("the guarded copy keeps an X switch: %q", guarded)
+			}
+
+			cf, err := ResolveChartBytes(ctx, []byte(text), "claim1.as")
+			check("ResolveChartBytes")
+			if err != nil {
+				return // refused: nothing was read
+			}
+			if strings.Contains(cf.Record, "-X") || strings.Contains(cf.Record, "=X") || strings.Contains(cf.Record, "_X") {
+				t.Errorf("the record keeps an X switch: %q", cf.Record)
+			}
+
+			reg, err := ObjectRegistry(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			src := recipe.FileChart{Record: cf.Record, JD: cf.JD, Lon: cf.Lon, Lat: cf.Lat}
+			spec, err := recipe.NewChartSpec(src, recipe.Placidus, recipe.Tropical, recipe.ObjectPolicy{Baseline: recipe.AstrologDefault})
+			if err != nil {
+				t.Fatal(err)
+			}
+			spec.Registry, spec.AspectRegistry = reg, testAspects(t)
+			_, _ = ComputeChart(ctx, spec)
+			check("ComputeChart (inline source)")
+
+			pair, err := recipe.NewChartSpec(recipe.Comparison{Primary: src, Secondary: fixTromso, Relation: recipe.TransitToNatal}, recipe.Placidus, recipe.Tropical, recipe.ObjectPolicy{Baseline: recipe.AstrologDefault})
+			if err != nil {
+				t.Fatal(err)
+			}
+			pair.Registry, pair.AspectRegistry = reg, testAspects(t)
+			_, _ = ComputeCrossAspects(ctx, pair)
+			check("ComputeCrossAspects (staged source)")
+
+			_, _ = RetitleRecordBytes(ctx, []byte(text), "Anna", "Bremen")
+			check("RetitleRecordBytes")
+		})
+	}
+}
+
+// Control for TestChartFileOutputSwitchesWriteNothing: Astrolog itself, given the unguarded file, writes the path.
+// Without this the test above could pass because the switch does nothing.
+func TestRawAstrologWritesTheBitmapAnOutputSwitchNames(t *testing.T) {
+	needAstrolog(t)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "written.bmp")
+	file := filepath.Join(dir, "chart.as")
+	text := "@AI800\n-qb Dec 27 1571 14:37 ST LMT 8:52E 48:45N\n-Xb -Xo " + target + "\n"
+	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("astrolog", "-i", file, "-R0", "-w")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("astrolog: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("raw Astrolog did not write the path (%v): the guard test above has no control", err)
 	}
 }

@@ -1,0 +1,23 @@
+start restored
+key 2
+key space
+key space
+key ]
+mouse 79 -1 wheelup
+fail 4 timeout
+mouse 130 15 wheeldown
+fail 4 timeout
+job 0
+key backspace
+job 3
+resize 1 1
+job 0
+job 0
+key tab
+cmd 0
+job 2
+resize 200 60
+key M
+type 9
+mouse -1 19 left
+key G

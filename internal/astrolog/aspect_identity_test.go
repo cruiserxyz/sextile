@@ -67,7 +67,7 @@ func TestEveryRegistryAspectIsReadInThreeLists(t *testing.T) {
 			}
 		})
 		t.Run(ab+"/timeline", func(t *testing.T) {
-			rows, err := ParseTimeline(timelineLine(ab), time.UTC, reg, asp)
+			rows, err := parseTimeline(timelineLine(ab), time.UTC, reg, asp)
 			if err != nil || len(rows) != 1 || rows[0].AspectID != row.Kind || !rows[0].Resolved {
 				t.Fatalf("timeline: %+v, err %v; want one %+v, resolved", rows, err, row.Kind)
 			}
@@ -118,7 +118,7 @@ func TestPairListRefusesARowTheRegistryDoesNotHold(t *testing.T) {
 func TestTimelineRefusesARowTheRegistryDoesNotHold(t *testing.T) {
 	withClock(t, Clock{})
 	reg, asp := testRegistry(t), withoutAspect(testAspects(t), "Sep")
-	rows, err := ParseTimeline(timelineLine("Con")+timelineLine("Sep")+timelineLine("Opp"), time.UTC, reg, asp)
+	rows, err := parseTimeline(timelineLine("Con")+timelineLine("Sep")+timelineLine("Opp"), time.UTC, reg, asp)
 	if err == nil || !strings.Contains(err.Error(), `"Sep"`) {
 		t.Fatalf("err = %v, want a refusal naming Sep", err)
 	}
@@ -194,7 +194,7 @@ func TestUnreadAspectRegistryStagesAndRunsNothing(t *testing.T) {
 	file.AspectRegistry = aspect.AspectRegistry{}
 	pair := fixtureSpec(t, recipe.Comparison{Primary: fixLondon, Secondary: fixTromso, Relation: recipe.TransitToNatal}, recipe.Placidus, recipe.Tropical)
 	pair.AspectRegistry = aspect.AspectRegistry{}
-	req := TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t)}
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t)}
 
 	calls := map[string]func() error{
 		"ComputeChart":        func() error { _, err := ComputeChart(context.Background(), file); return err },
@@ -205,7 +205,7 @@ func TestUnreadAspectRegistryStagesAndRunsNothing(t *testing.T) {
 		},
 		"ComputeTimelineCalls": func() error { _, err := ComputeTimelineCalls(context.Background(), req, TimelineSky, nil); return err },
 		"RunVoidSearch": func() error {
-			_, err := RunVoidSearch(context.Background(), VoidRequest{Moment: time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC), Registry: testRegistry(t)}, nil)
+			_, err := RunVoidSearch(context.Background(), VoidRequest{Clock: testClock, Year: 2026, Month: time.October, Registry: testRegistry(t)}, nil)
 			return err
 		},
 	}
@@ -242,7 +242,7 @@ func TestEveryBodyCallConstructorHoldsTheAspectRegistry(t *testing.T) {
 	held("CycleCall", cycle, err)
 	pair, err := SunPairCall(SunPairRequest{When: time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC), Lat: 51, Other: objVenus, Registry: reg, AspectRegistry: asp})
 	held("SunPairCall", pair, err)
-	void, err := VoidCall(VoidRequest{Moment: time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC), Registry: reg, AspectRegistry: asp})
+	void, err := VoidCall(VoidRequest{Clock: testClock, Year: 2026, Month: time.October, Registry: reg, AspectRegistry: asp})
 	held("VoidCall", void, err)
 	req := bandReq(t, recipe.ObjectPolicy{Baseline: recipe.AstrologDefault}, recipe.AspectPolicy{})
 	req.AspectRegistry = asp
@@ -288,7 +288,7 @@ func TestARenamedAspectRefusesTheListsAndLeavesTheChart(t *testing.T) {
 	_, argvLog := fakeBinary(t, t.TempDir(), "exit 0")
 	pair := fixtureSpec(t, recipe.Comparison{Primary: fixLondon, Secondary: fixTromso, Relation: recipe.TransitToNatal}, recipe.Placidus, recipe.Tropical)
 	pair.AspectRegistry = bad
-	req := TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: bad}
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t), AspectRegistry: bad}
 	for name, call := range map[string]func() error{
 		"ComputeCrossAspects": func() error { _, err := ComputeCrossAspects(context.Background(), pair); return err },
 		"ComputeTimeline": func() error {
@@ -296,7 +296,7 @@ func TestARenamedAspectRefusesTheListsAndLeavesTheChart(t *testing.T) {
 			return err
 		},
 		"RunVoidSearch": func() error {
-			_, err := RunVoidSearch(context.Background(), VoidRequest{Moment: time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC), Registry: testRegistry(t), AspectRegistry: bad}, nil)
+			_, err := RunVoidSearch(context.Background(), VoidRequest{Clock: testClock, Year: 2026, Month: time.October, Registry: testRegistry(t), AspectRegistry: bad}, nil)
 			return err
 		},
 	} {

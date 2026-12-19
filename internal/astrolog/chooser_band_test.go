@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cruiserxyz/sextile/internal/recipe"
+	"github.com/cruiserxyz/sextile/internal/testenv/astrodir"
 	"github.com/cruiserxyz/sextile/pkg/aspect"
 )
 
@@ -25,20 +26,10 @@ var (
 
 func bandReq(t *testing.T, o recipe.ObjectPolicy, a recipe.AspectPolicy) TimelineRequest {
 	t.Helper()
-	return TimelineRequest{
+	return TimelineRequest{Clock: testClock,
 		Year: 2026, Month: time.October, Zone: tlAmsterdam(t),
 		Natal:   &TimelineNatal{When: time.Date(1980, 4, 15, 12, 0, 0, 0, time.UTC), Lon: 4.9, Lat: 52.3667, Objects: o},
 		Objects: o, Aspects: a, Defaults: measuredSets,
-	}
-}
-
-// hellenistic is the Hellenistic lens: the defaults plus five more objects.
-func hellenistic() recipe.ObjectPolicy {
-	return recipe.ObjectPolicy{
-		Baseline: recipe.AstrologDefault,
-		Add:      recipe.NewObjectSet(11, 17, 18, 25, 28), // Chiron, South Node, Lilith, Nadir, Descendant
-
-		Nodes: recipe.NodesTrue,
 	}
 }
 
@@ -83,7 +74,7 @@ func callTokens(t *testing.T, src TimelineSource, req TimelineRequest) (argv, ta
 		t.Fatalf("the reform pin %q does not follow the frame band in %v", reformPin, call.argv)
 	}
 	at += len(reformPin)
-	pins := CurrentClock().Pins()
+	pins := testClock.Pins()
 	if end := at + len(pins); end > len(call.argv) || !slices.Equal(call.argv[at:end], pins) {
 		t.Fatalf("the clock pins %q do not follow the frame band in %v", pins, call.argv)
 	}
@@ -363,5 +354,121 @@ func TestInvocationMutationAfterCompileNeverReachesAstrolog(t *testing.T) {
 	}
 	if got := spawnArgvs(t, argvLog); len(got) != 0 {
 		t.Errorf("the mutated invocation started %d processes, want none", len(got))
+	}
+}
+
+// The band `without` returns must still be one contiguous run of the argv it
+// returns and exclude the failed object: a band that toggles the host's set
+// gets a toggle, a band that lists the sets loses the object from each list.
+func TestWithoutKeepsTheBandContiguous(t *testing.T) {
+	t.Run("toggled set", func(t *testing.T) {
+		asp := []string{"-RA", "1", "2"}
+		argv := append(append([]string{"-qj", "2451545"}, asp...), "=v0", "-Yw", "0", "-aa", "-k")
+		call := newBodyCall(argv, newBand(asp))
+		call.Objects = []int{1, 2, 11}
+		got := call.without([]int{11})
+		if err := checkBand(got); err != nil {
+			t.Errorf("after without([11]) the band is refused: %v\nargv %q\nband %q", err, got.argv, got.band.tokens)
+		}
+		if !containsRun(got.band.tokens, []string{"-R", "11"}) {
+			t.Errorf("the band lacks -R 11: %q", got.band.tokens)
+		}
+		if !slices.Equal(got.Objects, []int{1, 2}) {
+			t.Errorf("the call still draws %v", got.Objects)
+		}
+	})
+	t.Run("listed sets", func(t *testing.T) {
+		list := []string{"-R0", "1", "2", "11", "-RT0", "1", "11"}
+		call := newBodyCall(append([]string{"-qj", "2451545"}, list...), newBand(list))
+		call.Objects = []int{1, 2, 11}
+		got := call.without([]int{11})
+		if err := checkBand(got); err != nil {
+			t.Errorf("after without([11]) the band is refused: %v", err)
+		}
+		if want := []string{"-R0", "1", "2", "-RT0", "1"}; !slices.Equal(got.band.tokens, want) {
+			t.Errorf("band = %q, want %q", got.band.tokens, want)
+		}
+	})
+}
+
+// The aspect-list call is derived from the positions call and then
+// has the objects the positions left out taken out of it; its band must still
+// be one run of its argv.
+func TestAspectsCallWithoutKeepsTheBandContiguous(t *testing.T) {
+	asp := []string{"-RA", "1", "2"}
+	call := newBodyCall(append(append([]string{"-qj", "2451545"}, asp...), "=v0", "-Yw", "0"), newBand(asp))
+	aspects, err := call.derive(aspectsArgv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := aspects.without([]int{11})
+	if err := checkBand(got); err != nil {
+		t.Errorf("after without([11]) the aspects call's band is refused: %v\nargv %q\nband %q", err, got.argv, got.band.tokens)
+	}
+	if !slices.Contains(got.argv, "-aa") || !slices.Contains(got.argv, "-k") {
+		t.Errorf("the derived switches were lost: %q", got.argv)
+	}
+}
+
+// For a transit comparison with an explicit aspect policy
+// and an absent object in the host's transit set, the compiled call carries its
+// band as one contiguous run. Both with an object band and without one.
+func TestTransitAbsentOffKeepsTheBand(t *testing.T) {
+	withAvailability(t, Availability{
+		Absent:         map[int]string{14: "seas_18.se1"},
+		Names:          map[int]string{14: "Juno"},
+		Default:        []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+		DefaultTransit: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14},
+	})
+	for name, objects := range map[string]recipe.ObjectPolicy{
+		"default lens":     {Baseline: recipe.AstrologDefault},
+		"an object toggle": {Baseline: recipe.AstrologDefault, Add: recipe.NewObjectSet(11)},
+		"an explicit list": {Baseline: recipe.Explicit, Selection: []int{1, 2, 3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec := fixtureSpec(t, recipe.Comparison{Primary: fixLondon, Secondary: fixTromso, Relation: recipe.TransitToNatal}, recipe.Placidus, recipe.Tropical)
+			spec.Objects = objects
+			spec.Aspects = recipe.AspectPolicy{Explicit: true, Indices: []int{1, 2, 3}}
+			plan, err := Compile(spec, recipe.Aspects{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			call := plan.Invocations[0].Call()
+			if err := checkBand(call); err != nil {
+				t.Errorf("the compiled call is refused: %v\nargv %q", err, call.argv)
+			}
+		})
+	}
+}
+
+// The host lists an object in its transit set that has no
+// ephemeris file; a transit comparison with an explicit aspect list is cast.
+func TestTransitObjectWithoutFileIsCast(t *testing.T) {
+	needAstrolog(t)
+	astrodir.Reduced(t, []string{"seas_18.se1", "seas_12.se1"}, "-RT 12 13 14")
+	ctx := context.Background()
+	av, err := ProbeAvailability(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !av.IsAbsent(12) || !slices.Contains(av.DefaultTransit, 12) {
+		t.Fatalf("the fixture is not the case: absent %v, transit default %v", av.AbsentNumbers(), av.DefaultTransit)
+	}
+	withAvailability(t, av)
+	reg, err := ObjectRegistry(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := recipe.NewChartSpec(recipe.Comparison{Primary: fixLondon, Secondary: fixTromso, Relation: recipe.TransitToNatal}, recipe.Placidus, recipe.Tropical,
+		recipe.ObjectPolicy{Baseline: recipe.Explicit, Selection: []int{1, 2, 3, 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.Aspects = recipe.AspectPolicy{Explicit: true, Indices: []int{1, 2, 3}}
+	spec.Registry, spec.AspectRegistry = reg, testAspects(t)
+	if _, err := ComputeCrossAspects(ctx, spec); errors.Is(err, ErrBandMissing) {
+		t.Fatalf("the transit comparison was refused: %v", err)
+	} else if err != nil {
+		t.Fatalf("the transit comparison failed: %v", err)
 	}
 }

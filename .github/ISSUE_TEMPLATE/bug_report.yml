@@ -1,52 +1,67 @@
 name: Bug report
-description: Something in Sextile did not work as you expected.
+description: Report a problem with Sextile.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for writing. A few facts help us find the cause.
+        Describe a problem that someone else can reproduce.
 
-        **Never attach a real person's birth data. Use the eclipse chart or an invented one.**
+        **Never include a real person's birth data.** Use the eclipse chart or an invented chart.
+        Check screenshots, logs and copied Astrolog commands for personal information.
+
+        For a security vulnerability, use **Report a vulnerability** on the repository's
+        **Security** tab instead of opening a public issue.
+
   - type: input
     id: version
     attributes:
-      label: Version
-      description: What `sextile --version` prints.
-      placeholder: "sextile 0.1.4, astrolog 8.00"
+      label: Sextile and Astrolog versions
+      description: Paste the output of `sextile --version`.
+      placeholder: "sextile 0.1.5, astrolog 8.00"
     validations:
       required: true
+
   - type: input
     id: system
     attributes:
-      label: System
-      description: Your operating system, and Docker or `--no-docker`.
+      label: Operating system and installation
+      description: Include your operating system and version. Say whether you use Docker or `--no-docker`.
       placeholder: "Ubuntu 24.04 with Docker 28, or Windows 11 in a WSL terminal"
     validations:
       required: true
+
   - type: input
     id: terminal
     attributes:
-      label: Terminal and its size
-      description: The terminal program, and its columns and rows.
+      label: Terminal and window size
+      description: Give the terminal program and the window size in columns and rows.
       placeholder: "Windows Terminal, 132 columns and 40 rows"
     validations:
       required: true
+
   - type: textarea
     id: steps
     attributes:
-      label: Steps
-      description: The keys you pressed, one step a line, from the start of Sextile.
+      label: Steps to reproduce
+      description: Start with how you opened Sextile. List the keys you pressed, one step per line.
       placeholder: |
         1. Start sextile.
         2. Press Ctrl+O and open the eclipse chart.
         3. Press ...
     validations:
       required: true
+
   - type: textarea
     id: saw
     attributes:
-      label: What you saw
-      description: What happened, and what you expected instead. Paste the screen as text if you can.
+      label: Actual and expected behaviour
+      description: |
+        Describe what happened and what you expected.
+        Include the exact error message or paste the screen as text if possible.
+      placeholder: |
+        What happened:
+
+        What I expected:
     validations:
       required: true

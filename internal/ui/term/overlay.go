@@ -58,22 +58,18 @@ func Composite(bg, fg string, x, y int) string {
 
 // Centered overlays fg at the centre of a bg of given width/height.
 func Centered(bg, fg string, bgWidth, bgHeight int) string {
-	fgWidth := 0
-	fgHeight := 0
-	for _, line := range strings.Split(fg, "\n") {
-		if w := ansi.StringWidth(line); w > fgWidth {
-			fgWidth = w
-		}
-		fgHeight++
-	}
-
-	x := (bgWidth - fgWidth) / 2
-	y := (bgHeight - fgHeight) / 2
-	if x < 0 {
-		x = 0
-	}
-	if y < 0 {
-		y = 0
-	}
+	x, y, _, _ := CenteredAt(fg, bgWidth, bgHeight)
 	return Composite(bg, fg, x, y)
+}
+
+// CenteredAt is where Centered lays fg: its first cell and row, its width
+// and height.
+func CenteredAt(fg string, bgWidth, bgHeight int) (x, y, w, h int) {
+	for _, line := range strings.Split(fg, "\n") {
+		if lw := ansi.StringWidth(line); lw > w {
+			w = lw
+		}
+		h++
+	}
+	return max((bgWidth-w)/2, 0), max((bgHeight-h)/2, 0), w, h
 }

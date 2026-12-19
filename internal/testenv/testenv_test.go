@@ -2,10 +2,24 @@ package testenv
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// keepEnv has the harness put back, after the test, every variable Run sets:
+// Run sets them for the whole process, and a later test's go command would
+// otherwise run with HOME in a sandbox already removed, and make it again.
+func keepEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{"HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME",
+		"SEXTILE_CHARTS_DIR", "SEXTILE_DEV_CHARTS_DIR", "SEXTILE_LAUNCH", "SEXTILE_CHARTS_HOST_PATH",
+		"SEXTILE_BACKUP_HOST_PATH", "SEXTILE_CHARTS_READONLY", "SEXTILE_ORIGINALS_SET",
+		"SEXTILE_ORIGINALS_CREATED", "SEXTILE_SESSIONS_HOST_PATH", RootEnv} {
+		t.Setenv(k, os.Getenv(k))
+	}
+}
 
 // Redirecting HOME and the XDG bases is not isolation on its own:
 // ChartsDir gives SEXTILE_CHARTS_DIR the TOP precedence and consults
@@ -14,6 +28,7 @@ import (
 // repo's own .env names, is a real one holding real chart files — kept a test
 // pointed at their data no matter what HOME said.
 func TestRunIsolatesTheChartLibraryOverrides(t *testing.T) {
+	keepEnv(t)
 	for k, v := range map[string]string{
 		"HOME":                   "/operator/home",
 		"XDG_DATA_HOME":          "/operator/home/.local/share",
@@ -81,6 +96,7 @@ func TestRunIsolatesTheChartLibraryOverrides(t *testing.T) {
 // launched shell must not inherit them, or a backup test would key on the
 // operator's real charts folder.
 func TestRunClearsTheLauncherContract(t *testing.T) {
+	keepEnv(t)
 	for k, v := range map[string]string{
 		"SEXTILE_LAUNCH":           "docker sextile:0.1.2",
 		"SEXTILE_CHARTS_HOST_PATH": "/operator/real/client-charts",
@@ -99,5 +115,138 @@ func TestRunClearsTheLauncherContract(t *testing.T) {
 		if v != "" {
 			t.Errorf("%s = %q inside the sandbox, want it cleared", k, v)
 		}
+	}
+}
+
+// Pinned before Run, Go's own folders keep their values inside the sandbox, so
+// a go command a test starts finds its build cache; Sextile's paths still move.
+func TestPinnedGoFoldersSurviveRun(t *testing.T) {
+	keepEnv(t)
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go on PATH")
+	}
+	for _, k := range append([]string{"HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "GOENV", "GOPATH"}, goFolders...) {
+		t.Setenv(k, os.Getenv(k))
+	}
+	goEnv := func(k string) string {
+		b, err := exec.Command("go", "env", k).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	// its own list, not goFolders: dropping a cache from goFolders must fail here
+	caches := []string{"GOCACHE", "GOMODCACHE"}
+	// unset, so only the pin can keep them (an exported value would ride
+	// into the sandbox on its own and the test would see nothing)
+	for _, k := range append([]string{"GOPATH", "GOENV"}, caches...) {
+		os.Unsetenv(k) // GOPATH too: the module cache's default follows it; GOENV, so its sandbox default shows
+	}
+	want := map[string]string{}
+	for _, k := range caches {
+		want[k] = goEnv(k)
+	}
+	inside := map[string]string{}
+	var home, settings, telemetry string
+	PinGoFolders()
+	Run(func() int {
+		for _, k := range caches {
+			inside[k] = goEnv(k)
+		}
+		home, settings, telemetry = os.Getenv("HOME"), goEnv("GOENV"), goEnv("GOTELEMETRY")
+		return 0
+	})
+	for _, k := range caches {
+		if inside[k] != want[k] {
+			t.Errorf("inside the sandbox %s is %q, outside %q", k, inside[k], want[k])
+		}
+		if strings.HasPrefix(inside[k], home) {
+			t.Errorf("%s %q is inside the sandbox HOME %q", k, inside[k], home)
+		}
+	}
+	// the settings file stays in the sandbox: no saved setting reaches a
+	// nested build
+	if !strings.HasPrefix(settings, home) {
+		t.Errorf("go's settings file %q is outside the sandbox HOME %q", settings, home)
+	}
+	// a telemetry child would write into the sandbox after Run removed it
+	if telemetry != "off" {
+		t.Errorf("go's telemetry inside the sandbox is %q, want off", telemetry)
+	}
+}
+
+// Run alone starts no go command: a cache variable unset before it is unset
+// inside it.
+func TestRunAlonePinsNothing(t *testing.T) {
+	keepEnv(t)
+	for _, k := range goFolders {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	inside := map[string]bool{}
+	Run(func() int {
+		for _, k := range goFolders {
+			_, inside[k] = os.LookupEnv(k)
+		}
+		return 0
+	})
+	for k, set := range inside {
+		if set {
+			t.Errorf("%s is set inside Run: Run pinned Go's folders itself", k)
+		}
+	}
+}
+
+// helperExitEnv makes TestHelperLeavesThroughExit the child below: it runs Run
+// and leaves through os.Exit, so Run's own removal never happens.
+const helperExitEnv = "TESTENV_HELPER_EXIT"
+
+func TestHelperLeavesThroughExit(t *testing.T) {
+	out := os.Getenv(helperExitEnv)
+	if out == "" {
+		t.Skip("run by TestAChildThatExitsLeavesNoFolder")
+	}
+	Run(func() int {
+		home := os.Getenv("HOME")
+		if fi, err := os.Stat(home); err != nil || !fi.IsDir() {
+			home = "" // reported as no sandbox
+		}
+		if err := os.WriteFile(out, []byte(home), 0o600); err != nil {
+			os.Exit(2)
+		}
+		os.Exit(3)
+		return 0
+	})
+}
+
+// A test binary run again by a test, and ended before Run removes its sandbox
+// (killed, or os.Exit), leaves no folder once its parent's Run is done.
+func TestAChildThatExitsLeavesNoFolder(t *testing.T) {
+	keepEnv(t)
+	if os.Getenv(helperExitEnv) != "" {
+		t.Skip("parent only")
+	}
+	t.Setenv(RootEnv, "")
+	said := filepath.Join(t.TempDir(), "child-home")
+	var parent string
+	Run(func() int {
+		parent = os.Getenv("HOME")
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHelperLeavesThroughExit$", "-test.count=1")
+		cmd.Env = append(os.Environ(), helperExitEnv+"="+said)
+		if out, err := cmd.CombinedOutput(); err == nil {
+			t.Errorf("the child did not leave through os.Exit:\n%s", out)
+		}
+		return 0
+	})
+	b, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := string(b)
+	if child == "" || child == parent || !strings.HasPrefix(child, parent+string(filepath.Separator)) {
+		t.Fatalf("the child's HOME %q is not a sandbox of its own inside its parent's %q", child, parent)
+	}
+	if _, err := os.Stat(child); !os.IsNotExist(err) {
+		t.Errorf("the child's sandbox %s survives its parent's Run (stat err %v)", child, err)
 	}
 }

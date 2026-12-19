@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/cruiserxyz/sextile/internal/rules"
@@ -46,6 +47,8 @@ type Registry interface {
 // form, Term a category's term id, Items a list's entries (newest first),
 // Num the value a rule judges, as parsed from Astrolog's output.
 type Fact struct {
+	// At is an instant fact's moment; zero for the other kinds.
+	At     time.Time
 	Kind   Kind
 	Absent bool // not applicable here: the line naming it is omitted
 	Text   string

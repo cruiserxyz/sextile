@@ -329,7 +329,7 @@ func TestSaveZoneIsOneAstrologWritesExactly(t *testing.T) {
 		{"Greenwich", time.Date(1987, 7, 14, 16, 30, 0, 0, time.UTC), "0", "0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if zone, dst := saveZone(tc.when); zone != tc.zone || dst != tc.dst {
+			if zone, dst, _ := saveZone(tc.when, 0); zone != tc.zone || dst != tc.dst {
 				t.Errorf("saveZone(%s) = %q %q, want %q %q", tc.when.Format(time.RFC3339), zone, dst, tc.zone, tc.dst)
 			}
 		})
@@ -338,7 +338,7 @@ func TestSaveZoneIsOneAstrologWritesExactly(t *testing.T) {
 
 // A control character in a label is refused before anything is spawned.
 //
-// Found by an independent review round, 2026-09-20. It is not cosmetic: a
+// It is not cosmetic: a
 // newline splits the record's -zi line in two, and astrolog then refuses to
 // read back the file it just wrote --
 //

@@ -18,14 +18,14 @@ type Context struct {
 
 	// Availability, one group per owner. Only the owner's own group is filled
 
-	Main     MainFacts
-	Details  DetailsFacts
-	Popup    PopupFacts
-	Picker   PickerFacts
-	Sessions SessionsFacts
-	Save     SaveFacts
-	Console  ConsoleFacts
-	Log      LogFacts
+	Main    MainFacts
+	Details DetailsFacts
+	Popup   PopupFacts
+	Picker  PickerFacts
+	Save    SaveFacts
+	Moment  MomentFacts
+	Console ConsoleFacts
+	Log     LogFacts
 
 	// Attach is Enter on the main screen: whether it opens Details and the
 	// title it carries (the tab it would show).
@@ -55,6 +55,8 @@ type MainFacts struct {
 	DetailsScrolls bool // Details is on screen with more than it can show
 	HoldsAChart    bool // at least one chart is open
 	ChartFocused   bool // the Chart panel has the focus (the chart list's keys are local to it)
+	MoonPhases     bool // p or P has a Moon phase to go to: the bar offers them
+	NoCity         bool // the screen is ready with no charts (no city): the bar offers Settings
 }
 
 // DetailsFacts are attached Details' conditions.
@@ -63,6 +65,12 @@ type DetailsFacts struct {
 	Scrolls        bool
 	OnTimeline     bool
 	OnTimelineRows bool
+	// CanMark says Space marks the rows of this list.
+	CanMark bool
+	// OnDayRow says the row cursor is on a Timeline day row, and DayOpen that
+	// its day shows its Moon rows: Enter opens or closes it.
+	OnDayRow       bool
+	DayOpen        bool
 	Filterable     bool
 	HasSeveralTabs bool
 	// Back names the panel Esc returns to (`Bodies`).
@@ -86,18 +94,11 @@ type PickerFacts struct {
 	InBatch bool
 }
 
-// SessionsFacts are the Sessions list's and its name form's.
-type SessionsFacts struct {
-	OnSaveRow bool
-	OnNewRow  bool
-	CanOpen   bool
-	OnFreeRow bool
-	CanTrash  bool
-	NameTyped bool
-}
-
 // SaveFacts are the Save popup's.
 type SaveFacts struct{ HasName bool }
+
+// MomentFacts are Go to a moment's: Goes says the parts typed are a moment.
+type MomentFacts struct{ Goes bool }
 
 // ConsoleFacts are the console's: how many lines its snapshot holds.
 type ConsoleFacts struct{ Lines int }

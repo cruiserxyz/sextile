@@ -1,0 +1,7 @@
+start nocity
+# A notice beside the bar of a screen with no city keeps Settings readable at 80 columns.
+key space
+resize 80 24
+key esc
+key esc
+key ctrl+d

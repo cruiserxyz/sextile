@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -60,13 +62,36 @@ func probeBinary(t *testing.T, tags string) string {
 	}
 	args = append(args, "./internal/envprobe")
 	cmd := exec.Command("go", args...)
-	cmd.Env = append(os.Environ(), "GOFLAGS=-p=4", "GOMAXPROCS=4", "GOWORK=off")
+	cmd.Env = probeBuildEnv()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		probeBuilds.err[tags] = err
 		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	probeBuilds.built[tags] = bin
 	return bin
+}
+
+// probeBuildEnv is the probe build's environment: no inherited GOFLAGS (a
+// test selection there would reach go build), and as many packages at once
+// as this process has threads, which ./check sets (decision 0103).
+func probeBuildEnv() []string {
+	return append(os.Environ(), "GOFLAGS=-p="+strconv.Itoa(runtime.GOMAXPROCS(0)), "GOWORK=off")
+}
+
+// The probe build runs at the threads its caller set, not a number of its own.
+func TestTheProbeBuildTakesItsCallersThreads(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(8))
+	t.Setenv("GOMAXPROCS", "8")
+	t.Setenv("GOFLAGS", "-p=4")
+	got := map[string]string{}
+	for _, kv := range probeBuildEnv() {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			got[k] = v // the last one counts, as for exec
+		}
+	}
+	if got["GOFLAGS"] != "-p=8" || got["GOMAXPROCS"] != "8" {
+		t.Errorf("under GOMAXPROCS=8 the probe build gets GOFLAGS=%q GOMAXPROCS=%q, want -p=8 and 8", got["GOFLAGS"], got["GOMAXPROCS"])
+	}
 }
 
 func TestMain(m *testing.M) {

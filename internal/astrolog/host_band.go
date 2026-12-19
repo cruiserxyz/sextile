@@ -1,5 +1,7 @@
 package astrolog
 
+import "slices"
+
 // hostBand is in every call (CallHead), before the call's own switches. Astrolog
 // reads the host's astrolog.as before the command line, and most of its
 // switches toggle, so a setting there would turn a call's own switch the other
@@ -50,13 +52,22 @@ var hostBand = []string{
 // CallHead is what every call starts with, before its own switches. Never
 // page: a user's astrolog.as may set -YQ 24, and a pager waiting for a
 // keypress on a pipe loops until the process crashes, so -YQ 0 comes first.
-// Then the host band, then the hook-clear band (hooks.go), after which the
-// command shown to the user begins (argv_display.go). It is a fresh slice on
+// Then the host band, then the hook-clear band (hooks.go), then objectBand,
+// after which the command shown to the user begins. It is a fresh slice on
 // every call.
 func CallHead() []string {
-	head := append([]string{"-YQ", "0"}, hostBand...)
-	return append(head, HookClearBand()...)
+	head := append(slices.Clone(pagerOff), hostBand...)
+	head = append(head, HookClearBand()...)
+	return append(head, objectBand...)
 }
+
+// objectBand puts back the object every aspect and event must involve
+// (`-RO`, us.objRequire), which a host's astrolog.as may set: under a host
+// `-RO 11` a month's void search finds no Moon event at all, a true answer
+// the void's reader would refuse. -1 is no object. A call's own `-RO <n>`
+// (a body's report in Details) follows the head. The judge sets these two
+// words aside at the head's end (decision 0126).
+var objectBand = []string{"-RO", "-1"}
 
 // wheelBand is what the wheel call (emitRender) sets before its own options,
 // each at the value Astrolog's own astrolog.as gives it, so a picture setting

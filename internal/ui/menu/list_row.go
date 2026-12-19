@@ -79,7 +79,7 @@ const (
 func Row(r RowSpec, cfg term.Style, width int) string {
 	mark := ""
 	if !cfg.UseColor() {
-		mark = CursorColumn(r.Cursor, cfg)
+		mark = CursorColumn(r.Cursor)
 		if r.Alert {
 			mark = strings.TrimRight(mark, " ") + "!"
 			mark += strings.Repeat(" ", max(0, ansi.StringWidth(RowMarkerBlank)-ansi.StringWidth(mark)))
@@ -175,7 +175,7 @@ func layoutListRow(left, tail string, right []string, pinned bool, room int, cfg
 func RowWidth(r RowSpec, cfg term.Style) int {
 	w := ansi.StringWidth(r.Left) + ansi.StringWidth(r.LeftTail)
 	if !cfg.UseColor() {
-		w += ansi.StringWidth(CursorColumn(false, cfg))
+		w += ansi.StringWidth(CursorColumn(false))
 	} else if r.Alert || r.Ticked {
 		w += 2 // the `! ` or `✓ ` before the name
 	}
@@ -186,15 +186,6 @@ func RowWidth(r RowSpec, cfg term.Style) int {
 		}
 	}
 	return w + rightBlockWidth(right)
-}
-
-// WidestRow is the widest of several rows, as the box must hold them.
-func WidestRow(cfg term.Style, rows ...RowSpec) int {
-	w := 0
-	for _, r := range rows {
-		w = max(w, RowWidth(r, cfg))
-	}
-	return w
 }
 
 // FitMessage is the width and the rows of a message the list shows in place of
@@ -240,10 +231,10 @@ func Heading(s string, width int, cfg term.Style) string {
 
 // Rule is a dashed line across the list's width, dividing a pinned block
 // from the list under it. It is not a row: the cursor never lands on it and no
-// count includes it. `┈` with colours on, `-` with them off or accessible.
+// count includes it. `┈` with colours on, `-` with them off.
 func Rule(cfg term.Style, width int) string {
 	glyph := "┈"
-	if cfg.UseASCII() || !cfg.UseColor() {
+	if !cfg.UseColor() {
 		glyph = "-"
 	}
 	return term.FitLine(strings.Repeat(glyph, width), width, cfg)

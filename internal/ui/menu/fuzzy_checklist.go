@@ -223,19 +223,14 @@ func (l *FuzzyList[T]) TypeKey(msg tea.KeyMsg) bool {
 	return false
 }
 
-// ScrollMargin is how many rows stay visible on EACH side of the cursor
-// before the window scrolls. Three above and three below: the cursor moves
-// freely through the middle of the window and the list only moves when the
-// cursor would come within the margin of an edge.
+// ScrollMargin is the most rows that stay visible on EACH side of the cursor
+// before the window scrolls (MarginFor gives fewer in a smaller window). The
+// cursor moves freely through the middle of the window and the list only moves
+// when the cursor would come within the margin of an edge.
 //
-// The symmetry is the point. An earlier version computed the offset as a pure
-// function of the cursor, which gives a bottom margin only: walking down, the
-// cursor crosses the window and then the list scrolls under a pinned cursor —
-// but walking back up, the list scrolled on EVERY step because the offset
-// tracked the cursor in lockstep. Going down felt like moving a cursor and
-// going up felt like dragging the list, which is not one interaction. Keeping
-// the offset means both directions behave the same way.
-const ScrollMargin = 3
+// The symmetry is the point: the offset is kept between moves, never computed
+// from the cursor alone, so walking down and walking back up behave the same.
+const ScrollMargin = 8
 
 // ScrollTo moves the window the minimum amount needed to keep cursor inside it
 // with the margin. It is called when the cursor MOVES, not when the list is

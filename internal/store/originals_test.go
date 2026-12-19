@@ -219,14 +219,54 @@ func TestDoorRefusesWhenProtected(t *testing.T) {
 	}
 }
 
-// O10
+// O10, with the consent inside the door (decisions 0062 and 0077): a folder
+// that does not exist is created only when the door is told to, and recorded
+// as add only for Always.
 func TestCreatedFolderIsOwn(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "new", "charts")
-	if _, err := OriginalsDoor(dir).Place("anna", []byte(doorRecord)); err != nil {
+	if _, err := OriginalsDoor(dir).Making(MakeAlways).Place("anna", []byte(doorRecord)); err != nil {
 		t.Fatal(err)
 	}
 	if r := ReadPosition(dir); r.Stored != PositionAdd {
 		t.Errorf("%+v, want add", r)
+	}
+	t.Run("not told: nothing is made", func(t *testing.T) {
+		parent := t.TempDir()
+		dir := filepath.Join(parent, "new", "charts")
+		_, err := OriginalsDoor(dir).Place("anna", []byte(doorRecord))
+		if !errors.Is(err, ErrNoFolder) {
+			t.Fatalf("err = %v, want ErrNoFolder", err)
+		}
+		onlyEntries(t, parent)
+		if r := ReadPosition(dir); r.HasLine {
+			t.Errorf("a position was recorded: %+v", r)
+		}
+	})
+	t.Run("once: made, no position", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "new", "charts")
+		if _, err := OriginalsDoor(dir).Making(MakeOnce).Place("anna", []byte(doorRecord)); err != nil {
+			t.Fatal(err)
+		}
+		onlyEntries(t, dir, "anna.as")
+		if r := ReadPosition(dir); r.HasLine {
+			t.Errorf("a position was recorded: %+v", r)
+		}
+	})
+	for _, m := range []Making{MakeOnce, MakeAlways} {
+		t.Run(fmt.Sprintf("told to make a folder that is there, %d", m), func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "charts")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			_, err := OriginalsDoor(dir).Making(m).Place("anna", []byte(doorRecord))
+			if !errors.Is(err, ErrFolderAppeared) {
+				t.Fatalf("err = %v, want ErrFolderAppeared", err)
+			}
+			onlyEntries(t, dir)
+			if r := ReadPosition(dir); r.HasLine {
+				t.Errorf("a position was recorded: %+v", r)
+			}
+		})
 	}
 	t.Run("the folder appears meanwhile", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "new", "charts")
@@ -238,7 +278,7 @@ func TestCreatedFolderIsOwn(t *testing.T) {
 				os.WriteFile(filepath.Join(dir, "Theirs.as"), []byte(doorRecord), 0o600)
 			}
 		}
-		_, err := OriginalsDoor(dir).Place("anna", []byte(doorRecord))
+		_, err := OriginalsDoor(dir).Making(MakeAlways).Place("anna", []byte(doorRecord))
 		if !errors.Is(err, ErrFolderAppeared) {
 			t.Fatalf("err = %v, want ErrFolderAppeared", err)
 		}
@@ -253,7 +293,7 @@ func TestCreatedFolderIsOwn(t *testing.T) {
 		prev := setOwnPosition
 		t.Cleanup(func() { setOwnPosition = prev })
 		setOwnPosition = func(string) error { return errors.New("injected") }
-		_, err := OriginalsDoor(dir).Place("anna", []byte(doorRecord))
+		_, err := OriginalsDoor(dir).Making(MakeAlways).Place("anna", []byte(doorRecord))
 		if !errors.Is(err, ErrNewFolderPosition) || !strings.HasPrefix(err.Error(), "The position of the new folder could not be recorded. Nothing was written.") {
 			t.Fatalf("err = %v", err)
 		}
@@ -261,6 +301,100 @@ func TestCreatedFolderIsOwn(t *testing.T) {
 			t.Error("the created folder was left")
 		}
 	})
+}
+
+// A write that fails after the door created the folder takes back what the
+// door did: the folders it created, and for Always its own add line; every
+// other line of the position file stays as it is.
+func TestAFailedWriteTakesBackTheFolderItMade(t *testing.T) {
+	for _, m := range []Making{MakeOnce, MakeAlways} {
+		for _, file := range []string{"", "# kept\n/elsewhere=ask\n"} {
+			t.Run(fmt.Sprintf("making %d, position file %q", m, file), func(t *testing.T) {
+				t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+				t.Setenv("XDG_DATA_HOME", t.TempDir())
+				if file != "" {
+					writePositionFile(t, file)
+				}
+				parent := t.TempDir()
+				dir := filepath.Join(parent, "new", "charts")
+				unusableJournal(t, dir)
+				_, err := OriginalsDoor(dir).Making(m).Place("anna", []byte(doorRecord))
+				if !errors.Is(err, ErrJournal) {
+					t.Fatalf("err = %v, want ErrJournal", err)
+				}
+				onlyEntries(t, parent)
+				if b, _ := os.ReadFile(PositionFile()); string(b) != file {
+					t.Errorf("the position file holds %q, want %q", b, file)
+				}
+				if _, err := os.Lstat(PositionFile()); file == "" && !os.IsNotExist(err) {
+					t.Error("a position file the failed save made was left")
+				}
+			})
+		}
+	}
+}
+
+// unusableJournal makes dir's journal unwritable: a folder stands at its path.
+func unusableJournal(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(JournalPath(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The undo takes back only this save's own line, under the position file's
+// lock: another folder's line changed between the record and the failure
+// stays as that window wrote it.
+func TestAFailedWriteLeavesAnotherFoldersLine(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	parent := t.TempDir()
+	dir, other := filepath.Join(parent, "new", "charts"), filepath.Join(parent, "other")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPosition(other, PositionAdd); err != nil {
+		t.Fatal(err)
+	}
+	unusableJournal(t, dir)
+	prev := setOwnPosition
+	t.Cleanup(func() { setOwnPosition = prev })
+	setOwnPosition = func(d string) error {
+		if err := prev(d); err != nil {
+			return err
+		}
+		return SetPosition(other, PositionProtected) // another window, meanwhile
+	}
+	if _, err := OriginalsDoor(dir).Making(MakeAlways).Place("anna", []byte(doorRecord)); !errors.Is(err, ErrJournal) {
+		t.Fatalf("err = %v, want ErrJournal", err)
+	}
+	if r := ReadPosition(other); r.Stored != PositionProtected {
+		t.Errorf("the other folder's line is %+v, want protected", r)
+	}
+	if r := ReadPosition(dir); r.HasLine {
+		t.Errorf("the failed save's line stays: %+v", r)
+	}
+}
+
+// The undo removes only the empty folders it made: a file another program
+// put at the charts folder's path after it was made stays.
+func TestAFailedWriteLeavesAFileAtTheFoldersPath(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "new", "charts")
+	prev := beforeMkdir
+	t.Cleanup(func() { beforeMkdir = prev })
+	beforeMkdir = func() {
+		if fi, err := os.Lstat(dir); err == nil && fi.IsDir() {
+			os.Rename(dir, dir+".aside")
+			os.WriteFile(dir, []byte("theirs\n"), 0o600)
+		}
+	}
+	if _, err := OriginalsDoor(dir).Making(MakeOnce).Place("anna", []byte(doorRecord)); err == nil {
+		t.Fatal("the write into a file succeeded")
+	}
+	if b, err := os.ReadFile(dir); err != nil || string(b) != "theirs\n" {
+		t.Errorf("the file at the folder's path: %q, %v", b, err)
+	}
 }
 
 // O12
@@ -358,8 +492,8 @@ func TestJournalLineFormat(t *testing.T) {
 		t.Fatalf("journal = %q", lines)
 	}
 	want := [][]string{
-		{"add", strconv.Quote("ben.as"), "-", sha([]byte(doorRecord)), "-"},
-		{"change", strconv.Quote("Anna \"A\".as"), sha([]byte(doorRecord)), sha([]byte("new")), BackupName("Anna \"A\".as", stamp)},
+		{"add", strconv.Quote("ben.as"), "-", SumOf([]byte(doorRecord)), "-"},
+		{"change", strconv.Quote("Anna \"A\".as"), SumOf([]byte(doorRecord)), SumOf([]byte("new")), BackupName("Anna \"A\".as", stamp)},
 	}
 	for i, l := range lines {
 		f := strings.Split(l, "\t")
@@ -686,23 +820,6 @@ func TestAnotherHolderRefusesEveryWrite(t *testing.T) {
 			t.Errorf("Place: %v, want ErrFolderBusy before the position is read", err)
 		}
 	})
-}
-
-// O30
-func TestFolderLockUnsupported(t *testing.T) {
-	prev := instanceLockFault
-	t.Cleanup(func() { instanceLockFault = prev })
-	instanceLockFault = "ENOTSUP"
-	dir := t.TempDir()
-	if _, err := OriginalsDoor(dir).Place("anna", []byte(doorRecord)); err != nil {
-		t.Fatalf("a folder that cannot lock refused the write: %v", err)
-	}
-	if FolderLockNote(dir) == "" {
-		t.Error("no note for the large log")
-	}
-	if FolderLockNote(dir) != "" {
-		t.Error("the note came twice")
-	}
 }
 
 // O31

@@ -7,14 +7,18 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
+
+	"github.com/cruiserxyz/sextile/internal/recipe"
 )
 
 // ChartToSave is one birth record about to be written: the moment as civil
-// time in the zone it was lived in, the coordinates, and the two labels
-// astrolog keeps in -zi.
+// time in the zone it was lived in, the coordinates, the two labels
+// astrolog keeps in -zi, and the house system and zodiac it is shown in.
 //
 // When carries its own zone, and that zone's offset AT THAT INSTANT is what
 // reaches the file. This type holds no separate offset field on purpose: two
@@ -26,6 +30,9 @@ type ChartToSave struct {
 	When  time.Time
 	Lon   float64
 	Lat   float64
+
+	Houses recipe.HouseSystem
+	Zodiac recipe.Zodiac
 }
 
 // ChartRecord spawns astrolog to compose a chart-info record for c and returns
@@ -86,11 +93,15 @@ func ChartRecord(ctx context.Context, c ChartToSave) ([]byte, error) {
 	// directory, so the path astrolog is handed carries no operator-controlled
 	// text at all.
 	const name = "chart.as"
+	frame, err := savedFrame(c)
+	if err != nil {
+		return nil, err
+	}
 	argv := saveArgv(c, name)
 	if err := validateArgv(argv); err != nil {
 		return nil, err
 	}
-	out, _, err := spawn(ctx, newExempt("save-chart: writes a chart RECORD (name, moment, place) and prints no positions or aspects", argv...).inDir(dir))
+	out, _, err := spawn(ctx, newExempt("save-chart: writes a chart RECORD (name, moment, place) and prints no positions or aspects", argv...).inDir(dir).writer())
 	if err != nil {
 		// A binary that vanished between the probe above and this spawn keeps
 		// its own identity, because the perimeter answers it with the install
@@ -117,7 +128,88 @@ func ChartRecord(ctx context.Context, c ChartToSave) ([]byte, error) {
 	if len(record) == 0 {
 		return nil, fmt.Errorf("astrolog wrote an empty chart file for %q: %s", c.Name, firstLineOf(out))
 	}
+	// Astrolog's writer states no house system and no zodiac.
+	record = append(record, frame+"\n"...)
+	if err := checkSaved(ctx, dir, c, string(record), frame); err != nil {
+		return nil, err
+	}
 	return record, nil
+}
+
+// savedFrame is the line of a saved file that states its house system and
+// zodiac, as every call sends them.
+func savedFrame(c ChartToSave) (string, error) {
+	code, ok := houseCode(c.Houses)
+	if !ok {
+		return "", fmt.Errorf("astrolog: ChartRecord: unknown HouseSystem %d", int(c.Houses))
+	}
+	pin, ok := zodiacPin(c.Zodiac)
+	if !ok {
+		return "", fmt.Errorf("astrolog: ChartRecord: unknown Zodiac %v", c.Zodiac)
+	}
+	return "-c " + code + "\n" + strings.Join(pin, " "), nil
+}
+
+// ErrSavedOther means the record Astrolog wrote casts another chart than the
+// one asked for.
+var ErrSavedOther = errors.New("the file would cast another chart, so nothing was saved")
+
+// savedSlack is how many floats the moment a record states may lie from the
+// Julian Day sent: the file holds a clock, which Astrolog adds up again. Four
+// are a fifth of a millisecond.
+const savedSlack = 4
+
+// checkSaved opens the record as any chart file is opened, and refuses one that
+// opens at another instant than the one asked for, in another house system or
+// zodiac, or under other labels. Then it asks Astrolog for the chart of the
+// record and for the chart that was to be saved, and refuses a record that
+// casts another (castFacts). A figure that changes its last digit within
+// savedSlack may read as on either side.
+func checkSaved(ctx context.Context, dir string, c ChartToSave, record, frame string) error {
+	opened, err := ResolveChartBytes(ctx, []byte(record), "chart.as")
+	if err != nil {
+		return fmt.Errorf("astrolog: the saved file could not be read back: %w", err)
+	}
+	set, zodiac := FileZodiac(opened.Record)
+	switch {
+	case !opened.WhenUTC.Equal(c.When.Truncate(time.Second)):
+		return fmt.Errorf("astrolog: %w (its moment)", ErrSavedOther)
+	case !opened.HasHouses || opened.Houses != c.Houses || !set || zodiac != c.Zodiac:
+		return fmt.Errorf("astrolog: %w (its houses or its zodiac)", ErrSavedOther)
+	case opened.Name != RecordLabel(c.Name) || opened.PlaceLabel != RecordLabel(c.Place):
+		return fmt.Errorf("astrolog: %w (its name or its place name)", ErrSavedOther)
+	}
+	labels := []string{"-zi", "title", "place"}
+	_, got, err := castForCompare(ctx, dir, record, nil, labels)
+	if err != nil {
+		return fmt.Errorf("astrolog: the saved file could not be read back: %w", err)
+	}
+	same := make([]bool, len(got))
+	for _, floats := range []int{0, -savedSlack, savedSlack} {
+		text := "@AI800\n" + strings.Join(savedMoment(c, floats), " ") + "\n" + frame + "\n"
+		_, want, err := castForCompare(ctx, dir, text, nil, labels)
+		if err != nil {
+			return fmt.Errorf("astrolog: the saved file could not be compared: %w", err)
+		}
+		if len(want) != len(got) {
+			continue // a line more or less: the next may have as many
+		}
+		for i := range got {
+			same[i] = same[i] || savedFigure(got[i]) == savedFigure(want[i])
+		}
+		if !slices.Contains(same, false) {
+			return nil
+		}
+	}
+	return fmt.Errorf("astrolog: %w", ErrSavedOther)
+}
+
+// savedFigure is a fact without what is noise within savedSlack: a body's
+// speeds, whose last digits are, and none of which changes but with a position,
+// the moment or the zodiac; and the sign of a latitude of zero.
+func savedFigure(fact string) string {
+	figure, _, _ := strings.Cut(fact, "]")
+	return strings.Replace(figure, "- 0:00'00", "+ 0:00'00", 1)
 }
 
 // saveArgv is the write invocation. The instant crosses into Astrolog as a
@@ -136,18 +228,7 @@ func ChartRecord(ctx context.Context, c ChartToSave) ([]byte, error) {
 // the record is written in UT. The reform date is pinned first, as for every
 // read of a chart file.
 func saveArgv(c ChartToSave, dest string) []string {
-	when := c.When.Truncate(time.Second)
-	jd := sentJD(when.Unix())
-	argv := append([]string(nil), reformPin...)
-	argv = append(argv,
-		"-qj", strconv.FormatFloat(jd, 'f', -1, 64),
-		"-zl", formatLon(c.Lon), formatLat(c.Lat),
-	)
-	if zone, dst := saveZone(when); !jdWindow(jd, zoneOffset(when)) {
-		// -zZ, unlike plain -z, applies the zone and adjusts the civil clock
-		// while preserving the instant.
-		argv = append(argv, "-zZ", zone, dst)
-	}
+	argv := append(append([]string(nil), reformPin...), savedMoment(c, 0)...)
 	return append(argv,
 		"-zi", c.Name, c.Place,
 		"=b0",
@@ -157,22 +238,45 @@ func saveArgv(c ChartToSave, dest string) []string {
 	)
 }
 
+// savedMoment is the switches of c's moment, place and zone (saveArgv), the
+// Julian Day moved by a number of floats.
+func savedMoment(c ChartToSave, floats int) []string {
+	when := c.When.Truncate(time.Second)
+	jd := sentJD(when.Unix())
+	sent := jd
+	for range max(floats, -floats) {
+		sent = math.Nextafter(sent, math.Inf(floats))
+	}
+	argv := []string{
+		"-qj", strconv.FormatFloat(sent, 'f', -1, 64),
+		"-zl", formatLon(c.Lon), formatLat(c.Lat),
+	}
+	zone, dst, offset := saveZone(when, c.Lon)
+	if !jdWindow(jd, offset) {
+		// -zZ, unlike plain -z, applies the zone and adjusts the civil clock
+		// while preserving the instant.
+		argv = append(argv, "-zZ", zone, dst)
+	}
+	return argv
+}
+
 // saveZone is the zone and daylight flag a save hands Astrolog's writer for
 // the instant t in its own zone. Before the zone's standard time (Go's `LMT`)
 // it is Astrolog's `LMT`: the local mean time of the chart's longitude. A
 // one-hour daylight shift is DT with the standard offset, as the chart call
 // sends it (localClock); any other offset is ST with the offset in effect.
 // The offset is rounded to the whole minute, the precision the writer keeps.
-func saveZone(t time.Time) (zone, dst string) {
+// offset is what Astrolog adds to UT for them, in seconds: not always t's own.
+func saveZone(t time.Time, lon float64) (zone, dst string, offset int) {
 	if name, _ := t.Zone(); name == "LMT" {
-		return "LMT", "0"
+		return lmtName, "0", zoneOffset(t.In(meanTimeZone(lon)))
 	}
-	offset, dst := zoneOffset(t), "0"
+	standard, dst, daylight := zoneOffset(t), "0", 0
 	if DaylightHour(t) {
-		offset, dst = offset-3600, "1"
+		standard, dst, daylight = standard-3600, "1", 3600
 	}
-	minutes := int(math.Round(float64(offset) / 60))
-	return formatSearchZone(minutes * 60), dst
+	standard = int(math.Round(float64(standard)/60)) * 60
+	return formatSearchZone(standard), dst, standard + daylight
 }
 
 // ErrLabelHasControlChar means a chart label carried a control character.

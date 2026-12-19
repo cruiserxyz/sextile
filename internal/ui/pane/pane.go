@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/cruiserxyz/sextile/internal/ui/term"
+	"github.com/cruiserxyz/sextile/internal/ui/window"
 )
 
 // ThumbGlyph is the V1 taste pick — a heavy vertical bar, so the thumb
@@ -23,14 +24,7 @@ var ThumbGlyph = "┃"
 // the pinned angle block is separated without a second solid border line.
 var RuleGlyph = "┈"
 
-// ASCII substitutes for both, used whenever the frame itself is ASCII.
-const (
-	ThumbASCII   = "#"
-	RuleASCII    = "-"
-	RuleTeeASCII = "+"
-)
-
-// Unicode tees joining the rule to the two side borders.
+// The tees joining the rule to the two side borders.
 const (
 	panelRuleLeftTee  = "├"
 	panelRuleRightTee = "┤"
@@ -70,7 +64,7 @@ func (v Viewport) Thumb() (top, size int) {
 		size = limit
 	}
 	span := v.Total - v.Visible // > 0 by overflows(), so this cannot divide by zero
-	top = int(math.Round(float64(ClampOffset(v.Offset, v.Total, v.Visible)) * float64(v.Visible-size) / float64(span)))
+	top = int(math.Round(float64(window.ClampOffset(v.Offset, v.Total, v.Visible)) * float64(v.Visible-size) / float64(span)))
 	if top < 0 {
 		top = 0
 	}
@@ -78,22 +72,6 @@ func (v Viewport) Thumb() (top, size int) {
 		top = limit
 	}
 	return top, size
-}
-
-// ClampOffset holds a scroll offset inside [0, Total-Visible]. Content that
-// fits pins the offset at 0.
-func ClampOffset(offset, total, visible int) int {
-	if offset < 0 {
-		return 0
-	}
-	limit := total - visible
-	if limit < 0 {
-		limit = 0
-	}
-	if offset > limit {
-		return limit
-	}
-	return offset
 }
 
 // BorderColour is the colour a panel paints its border in. The scroll
@@ -129,9 +107,6 @@ func WithScrollIndicatorAt(box string, v Viewport, cfg term.Style, focused bool,
 		return box
 	}
 	glyph := ThumbGlyph
-	if cfg.UseASCII() {
-		glyph = ThumbASCII
-	}
 	if cfg.UseColor() {
 		glyph = lipgloss.NewStyle().Foreground(BorderColour(focused, cfg)).Render(glyph)
 	}
@@ -157,9 +132,6 @@ func WithPanelRule(box string, row int, cfg term.Style, focused bool) string {
 		return box
 	}
 	dash, left, right := RuleGlyph, panelRuleLeftTee, panelRuleRightTee
-	if cfg.UseASCII() {
-		dash, left, right = RuleASCII, RuleTeeASCII, RuleTeeASCII
-	}
 	rule := left + strings.Repeat(dash, width-2) + right
 	if cfg.UseColor() {
 		rule = lipgloss.NewStyle().Foreground(BorderColour(focused, cfg)).Render(rule)
@@ -167,12 +139,9 @@ func WithPanelRule(box string, row int, cfg term.Style, focused bool) string {
 	return term.Composite(box, rule, 0, 1+row)
 }
 
-// OriginMark is the glyph that marks the panel Details was entered from, and
-// OriginMarkASCII its plain form for ASCII-only frames. Both are one cell wide.
-const (
-	OriginMark      = "\u273b"
-	OriginMarkASCII = "*"
-)
+// OriginMark is the glyph that marks the panel Details was entered from, one
+// cell wide.
+const OriginMark = "\u273b"
 
 // originMarkBack is how many cells the mark stands from the right edge: the
 // corner, one dash, then the mark.
@@ -193,13 +162,10 @@ func WithOriginMark(box string, cfg term.Style) string {
 	if x < 1 {
 		return box
 	}
-	if c := string(cells[x]); c != "─" && c != "-" {
+	if string(cells[x]) != "─" {
 		return box
 	}
 	mark := OriginMark
-	if cfg.UseASCII() {
-		mark = OriginMarkASCII
-	}
 	if cfg.UseColor() {
 		mark = lipgloss.NewStyle().Foreground(cfg.FocusColour()).Bold(true).Render(mark)
 	}

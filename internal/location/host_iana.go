@@ -7,8 +7,8 @@ import (
 )
 
 // HostIANA tries to identify the IANA timezone name of the host the
-// shipped binary is running on. The result is consumed by Acquire to
-// produce an atlas-modal preseed (R8/R10/R11): "Europe/Berlin" → "Berlin".
+// shipped binary is running on. The settings popup's city search starts from
+// it (PreseedFromIANA): "Europe/Berlin" → "Berlin".
 //
 // Linux-only resolution chain (R10 narrows to current Linux):
 //

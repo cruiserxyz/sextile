@@ -182,7 +182,7 @@ func RenderForm(f Form, v FormView, cfg term.Style, termW, termH int, chrome Chr
 		fld, focused := f.Fields[i], i == f.Focus
 		inputs[i] = input{
 			Width:  ansi.StringWidth(fld.Label) + FieldRoom + 1,
-			Render: func(width int) string { return fieldLine(fld, focused, cfg, chrome, width) },
+			Render: func(width int, _ bool) string { return fieldLine(fld, focused, cfg, chrome, width) },
 		}
 	}
 
@@ -190,7 +190,10 @@ func RenderForm(f Form, v FormView, cfg term.Style, termW, termH int, chrome Chr
 		fx := fx
 		inputs = append(inputs, input{
 			Width: ansi.StringWidth(fx.Label + fx.Value + "  " + fx.Note),
-			Render: func(width int) string {
+			Render: func(width int, wrap bool) string {
+				if wrap {
+					return wrapFixed(fx, cfg, chrome, width)
+				}
 				line := term.CutRight(fx.Label+fx.Value, width, cfg)
 				if note := width - ansi.StringWidth(line) - 2; fx.Note != "" && note > 0 {
 					line += "  " + chrome.Dim(term.CutRight(fx.Note, note, cfg))
@@ -203,7 +206,7 @@ func RenderForm(f Form, v FormView, cfg term.Style, termW, termH int, chrome Chr
 	// The lines are laid out before the box is, at a width that does not
 	// depend on it: the box takes its width from them.
 	wrapAt := min(ProseWidth, modalContentCap(termW))
-	fit := Fit{Width: RefusalRoom}
+	fit := Fit{Width: min(RefusalRoom, modalContentCap(termW))}
 	layout := func(info []string) []string {
 		var lines []string
 		for _, l := range info {
@@ -211,7 +214,7 @@ func RenderForm(f Form, v FormView, cfg term.Style, termW, termH int, chrome Chr
 				lines = append(lines, l)
 				continue
 			}
-			for _, w := range wrapAtSpace(l, wrapAt) {
+			for _, w := range term.Wrap(l, wrapAt) {
 				lines = append(lines, w)
 				fit.Width = max(fit.Width, ansi.StringWidth(w))
 			}
@@ -227,6 +230,7 @@ func RenderForm(f Form, v FormView, cfg term.Style, termW, termH int, chrome Chr
 		Fit:     fit,
 		Zone:    true,
 		Message: v.Refusal,
+		Whole:   true,
 	}
 	return Render(box, cfg, termW, termH, chrome, func(width, height int) string {
 		out := make([]string, 0, height)
@@ -238,43 +242,6 @@ func RenderForm(f Form, v FormView, cfg term.Style, termW, termH int, chrome Chr
 		}
 		return strings.Join(out[:height], "\n")
 	})
-}
-
-// wrapAtSpace splits s into lines no wider than width, breaking at spaces. A
-// single word wider than width -- a backup folder's absolute path -- is broken
-// after its last slash that fits, or at the width when it has none, so the
-// whole path stays on screen instead of being cut.
-func wrapAtSpace(s string, width int) []string {
-	var out []string
-	for width > 0 && ansi.StringWidth(s) > width {
-		cut, slash, hard := -1, -1, 0
-		for i, r := range s {
-			if ansi.StringWidth(s[:i]) > width {
-				break
-			}
-			hard = i
-			if r == ' ' {
-				cut = i
-			}
-			if r == '/' && i > 0 && ansi.StringWidth(s[:i+1]) <= width {
-				slash = i + 1
-			}
-		}
-		switch {
-		case cut > 0:
-			out = append(out, s[:cut])
-			s = s[cut+1:]
-		case slash > 0:
-			out = append(out, s[:slash])
-			s = s[slash:]
-		case hard > 0:
-			out = append(out, s[:hard])
-			s = s[hard:]
-		default:
-			return append(out, s)
-		}
-	}
-	return append(out, s)
 }
 
 // fieldLine is one field's input line: label, value, and the block cursor when
@@ -308,4 +275,36 @@ func fieldLine(fld Field, focused bool, cfg term.Style, chrome Chrome, width int
 	// field is for.
 	// A long value keeps what was typed last, so the cursor end stays in view.
 	return fld.Label + term.CutLeft(fld.Value, room, cfg) + cursor
+}
+
+// wrapFixed is a fixed line in a takeover: the label, then the value and the
+// note wrapped under it at the value's column, so nothing is cut.
+func wrapFixed(fx FixedLine, cfg term.Style, chrome Chrome, width int) string {
+	lead := ansi.StringWidth(fx.Label)
+	room := max(width-lead, 1)
+	indent := strings.Repeat(" ", lead)
+	var out []string
+	value := term.Wrap(fx.Value, room)
+	for i, l := range value {
+		if i == 0 {
+			l = fx.Label + l
+		} else {
+			l = indent + l
+		}
+		out = append(out, l)
+	}
+	if len(out) == 0 {
+		out = append(out, fx.Label)
+	}
+	if fx.Note != "" {
+		last := out[len(out)-1]
+		if width-ansi.StringWidth(last)-2 >= ansi.StringWidth(fx.Note) {
+			out[len(out)-1] = last + "  " + chrome.Dim(fx.Note)
+		} else {
+			for _, l := range term.Wrap(fx.Note, room) {
+				out = append(out, indent+chrome.Dim(l))
+			}
+		}
+	}
+	return strings.Join(out, "\n")
 }

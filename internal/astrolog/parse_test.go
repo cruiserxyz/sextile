@@ -1,12 +1,16 @@
 package astrolog
 
 import (
+	"context"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cruiserxyz/sextile/internal/recipe"
 	"github.com/cruiserxyz/sextile/pkg/aspect"
 )
 
@@ -442,5 +446,60 @@ func TestPositionsKeepNegativeZero(t *testing.T) {
 	}
 	if findPosition(t, positions, objVenus).Retrograde() {
 		t.Error("Venus at +0.000 is retrograde; Astrolog printed no R")
+	}
+}
+
+// A Whole Sign chart has twelve cusps, one of them at 0Ari00, and the
+// frame is kept, tropical and sidereal.
+func TestWholeSignChartKeepsItsCusps(t *testing.T) {
+	needAstrolog(t)
+	for name, z := range map[string]recipe.Zodiac{"tropical": recipe.Tropical, "sidereal": recipe.Sidereal} {
+		t.Run(name, func(t *testing.T) {
+			zero := 0
+			for h := 0; h < 24; h += 3 {
+				src := recipe.MomentAtPlace{JD: 2451623.5 + float64(h)/24, Lon: 4.9, Lat: 52.37}
+				spec := fixtureSpec(t, src, recipe.WholeSign, z)
+				out, err := ComputeChartPositionsOnly(context.Background(), spec)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !out.Cusps.Valid() {
+					t.Errorf("hour %d: the Whole Sign frame was discarded: %v", h, out.Cusps)
+					continue
+				}
+				if slices.Contains(out.Cusps[:], 0) {
+					zero++
+				}
+			}
+			if zero == 0 {
+				t.Error("no cast had a cusp at 0Ari00, so the case was not exercised")
+			}
+		})
+	}
+}
+
+// cuspRows is Astrolog's twelve cusp rows of a Whole Sign chart whose first
+// house is Aries, so cusp 1 is 0Ari00.
+func cuspRows() string {
+	var rows strings.Builder
+	signs := []string{"Ari", "Tau", "Gem", "Can", "Leo", "Vir", "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"}
+	for i, s := range signs {
+		rows.WriteString("Sun :  0Ari55   + 0:00' (X) [ 1st house] [X] +0.992  -  House cusp " + fmt.Sprintf("%2d", i+1) + ":  0" + s + "00\n")
+	}
+	return rows.String()
+}
+
+// A 0Ari00 cusp listed once keeps the frame.
+func TestCuspAtZeroAriesIsKept(t *testing.T) {
+	if !parseCusps(cuspRows()).Valid() {
+		t.Error("a single listing with 0Ari00 as cusp 1 was discarded")
+	}
+}
+
+// The same twelve rows printed twice. No call of the
+// package prints a frame twice today; this shows what the parser would do.
+func TestCuspRowsPrintedTwiceCountOnce(t *testing.T) {
+	if !parseCusps(cuspRows() + cuspRows()).Valid() {
+		t.Error("the same frame printed twice was discarded (0Ari00 counted twice)")
 	}
 }

@@ -2,7 +2,6 @@ package astrolog
 
 import (
 	"context"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -23,15 +22,13 @@ func liveObjectsNatal(o recipe.ObjectPolicy) *TimelineNatal {
 // returns the presented lines.
 func liveObjectRows(t *testing.T, month time.Month, o recipe.ObjectPolicy) []string {
 	t.Helper()
-	if _, err := exec.LookPath("astrolog"); err != nil {
-		t.Skip("astrolog not on PATH")
-	}
+	needAstrolog(t)
 	withClock(t, Clock{Hours: Hours24, Dates: MonthFirst})
 	sets, err := ReadDefaultSets(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := TimelineRequest{Year: 2026, Month: month, Zone: time.UTC, Natal: liveObjectsNatal(o), Objects: o, Defaults: sets, AspectRegistry: mustTestAspects()}
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: month, Zone: time.UTC, Natal: liveObjectsNatal(o), Objects: o, Defaults: sets, AspectRegistry: mustTestAspects()}
 	rows, _, err := ComputeTimeline(context.Background(), req, []TimelineSource{TimelineTransit}, nil)
 	if err != nil {
 		t.Fatal(err)

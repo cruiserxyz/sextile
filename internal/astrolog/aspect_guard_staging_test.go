@@ -69,7 +69,7 @@ func TestUnreadAspectRegistryIsRefusedBeforeStaging(t *testing.T) {
 	pair := guardPair(t, aspect.AspectRegistry{})
 	single := fixtureSpec(t, guardChartFile, recipe.Placidus, recipe.Tropical)
 	single.AspectRegistry = aspect.AspectRegistry{}
-	req := TimelineRequest{Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t)}
+	req := TimelineRequest{Clock: testClock, Year: 2026, Month: time.October, Zone: time.UTC, Registry: testRegistry(t)}
 
 	calls := map[string]func() error{
 		"ComputeChart":        func() error { _, err := ComputeChart(context.Background(), single); return err },
@@ -80,7 +80,7 @@ func TestUnreadAspectRegistryIsRefusedBeforeStaging(t *testing.T) {
 		},
 		"ComputeTimelineCalls": func() error { _, err := ComputeTimelineCalls(context.Background(), req, TimelineSky, nil); return err },
 		"RunVoidSearch": func() error {
-			_, err := RunVoidSearch(context.Background(), VoidRequest{Moment: time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC), Registry: testRegistry(t)}, nil)
+			_, err := RunVoidSearch(context.Background(), VoidRequest{Clock: testClock, Year: 2026, Month: time.October, Registry: testRegistry(t)}, nil)
 			return err
 		},
 		"Compile then Run": func() error {

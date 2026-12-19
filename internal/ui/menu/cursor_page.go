@@ -4,7 +4,7 @@
 // terminal is described by term.Style.
 package menu
 
-import "github.com/cruiserxyz/sextile/internal/ui/pane"
+import "github.com/cruiserxyz/sextile/internal/ui/window"
 
 // cursor_page.go is the one paging rule for every cursor in the program
 // (the page-cursor specification, decision 1). The Page and Home/End keys move
@@ -82,13 +82,40 @@ func PageCursor(cursor, offset, total, visible int, op PageOp) (int, int) {
 	return cursor, offset
 }
 
+// MarginFor is the rows of context a window of this many rows keeps above and
+// below the cursor: a quarter of the window's rows, at most ScrollMargin (34
+// rows keep 8, 21 keep 5, 13 keep 3), and none under 5 rows, so a small window
+// scrolls only when the cursor reaches its edge.
+func MarginFor(visible int) int {
+	if visible < 5 {
+		return 0
+	}
+	return min(visible/4, ScrollMargin)
+}
+
+// KeepVisible moves the window the least it takes to put line inside it, and
+// no further: no margin is restored. It is for every change that did not move
+// the cursor by a row step (a tab back, a filter line that takes a row, a
+// resize), which must not scroll the list under a still cursor.
+func KeepVisible(offset, line, total, visible int) int {
+	if visible <= 0 {
+		return offset
+	}
+	if line < offset {
+		offset = line
+	}
+	if line > offset+visible-1 {
+		offset = line - visible + 1
+	}
+	return window.ClampOffset(offset, total, visible)
+}
+
 // ScrollToShow nudges the window the least it can to keep line inside it with
-// ScrollMargin rows of context above and below (specs/
+// MarginFor(visible) rows of context above and below (specs/
 // focus-and-nearest-event.md rule 6): a cursor moving inside the margins does
 // not scroll the window, one that would come within the margin of an edge
-// scrolls it. A window too short to hold both margins plus a row centres on
-// the line instead, because it would otherwise scroll on every step. The
-// popups' fuzzy lists, the Log console, Keybindings and the timeline all use this.
+// scrolls it. No window centres the line. The popups' fuzzy lists, the Log
+// console, Keybindings and the timeline all use this.
 func ScrollToShow(offset, line, total, visible int) int {
 	if visible <= 0 {
 		return offset
@@ -96,14 +123,12 @@ func ScrollToShow(offset, line, total, visible int) int {
 	if total <= visible {
 		return 0
 	}
-	if visible < 2*ScrollMargin+1 {
-		return pane.ClampOffset(line-visible/2, total, visible)
+	margin := MarginFor(visible)
+	if line-offset < margin {
+		offset = line - margin
 	}
-	if line-offset < ScrollMargin {
-		offset = line - ScrollMargin
+	if line-offset > visible-1-margin {
+		offset = line - (visible - 1 - margin)
 	}
-	if line-offset > visible-1-ScrollMargin {
-		offset = line - (visible - 1 - ScrollMargin)
-	}
-	return pane.ClampOffset(offset, total, visible)
+	return window.ClampOffset(offset, total, visible)
 }

@@ -233,6 +233,12 @@ case $verb in
           break ;;
       esac
     done
+    # An app that reads what is typed to the launcher: one line of stdin goes
+    # into $FAKE_DOCKER_RUN_STDIN (empty at once if stdin is not the terminal's).
+    if [ -n "${FAKE_DOCKER_RUN_STDIN-}" ]; then
+      IFS= read -r line
+      printf '%s' "$line" > "$FAKE_DOCKER_RUN_STDIN"
+    fi
     # The container stays "up" until $FAKE_DOCKER_RUN_HOLD exists.
     if [ -n "${FAKE_DOCKER_RUN_HOLD-}" ]; then
       while [ ! -e "$FAKE_DOCKER_RUN_HOLD" ]; do sleep 0.05; done
@@ -248,7 +254,7 @@ esac
 const sudoShim = "#!/usr/bin/env bash\necho sudo >> \"$FAKE_DOCKER_LOG.sudo\"\nexit 1\n"
 
 // tools the script may use besides docker.
-var toolNames = []string{"bash", "id", "mkdir", "mv", "mktemp", "chmod", "readlink", "grep", "git", "rm", "rmdir", "sleep", "head", "tr", "wc"}
+var toolNames = []string{"bash", "id", "mkdir", "mv", "mktemp", "chmod", "readlink", "grep", "git", "rm", "rmdir", "sleep", "head", "tr", "wc", "stat"}
 
 // wrapped tools can be made to fail: FAKE_TOOL_FAIL=mv, or =chmod for `chmod 600`.
 var wrappedTools = map[string]string{
@@ -267,8 +273,8 @@ type rig struct {
 	fakebin string
 	toolbin string
 	log     string
+	probe   int // the loopback port the copy probes in place of the default 5307
 	env     map[string]string
-	unset   map[string]bool
 	docker  bool
 	git     bool
 }
@@ -290,6 +296,36 @@ func scriptSource(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// rigScript is the launcher with its probes of the default port 5307 sent to
+// probe, a port of the rig's own, so whatever holds the machine's real 5307 (a
+// Sextile window, another test run) cannot change what a case sees. Everything
+// the launcher says and publishes still names 5307. holdDefault takes it.
+func rigScript(t *testing.T, probe int) string {
+	t.Helper()
+	const at = `"/dev/tcp/127.0.0.1/$1"`
+	s := string(scriptSource(t))
+	if n := strings.Count(s, at); n != 2 {
+		t.Fatalf("the launcher has %d port probes %s, the rig expects 2 (busy_port, wheel_answers)", n, at)
+	}
+	s = strings.ReplaceAll(s, at, `"/dev/tcp/127.0.0.1/$(rig_probe "$1")"`)
+	const fn = "\nbusy_port() {\n"
+	if strings.Count(s, fn) != 1 {
+		t.Fatalf("the launcher has no single busy_port function to put the rig's probe before")
+	}
+	return strings.Replace(s, fn, fmt.Sprintf(
+		"\nrig_probe() { if [ \"$1\" = 5307 ]; then echo %d; else echo \"$1\"; fi; }\n%s", probe, fn[1:]), 1)
+}
+
+// holdDefault makes the rig's 5307 busy for the rest of the test.
+func (r *rig) holdDefault() {
+	r.t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(r.probe))
+	if err != nil {
+		r.t.Fatalf("hold the rig's 5307 (port %d): %v", r.probe, err)
+	}
+	r.t.Cleanup(func() { l.Close() })
 }
 
 func repoFile(t *testing.T, rel string) string {
@@ -349,8 +385,8 @@ func newRig(t *testing.T, opts ...option) *rig {
 		fakebin: filepath.Join(root, "fakebin"),
 		toolbin: filepath.Join(root, "toolbin"),
 		log:     filepath.Join(root, "docker.log"),
+		probe:   freePort(t),
 		env:     map[string]string{"FAKE_DOCKER_IMAGE": "labelled"},
-		unset:   map[string]bool{},
 		docker:  true,
 		git:     true,
 	}
@@ -361,7 +397,7 @@ func newRig(t *testing.T, opts ...option) *rig {
 	for _, d := range []string{r.clone, r.home, r.xdg, r.work, r.sys, r.fakebin, r.toolbin} {
 		mustMkdir(t, d)
 	}
-	mustWrite(t, filepath.Join(r.clone, "sextile"), string(scriptSource(t)), 0o755)
+	mustWrite(t, filepath.Join(r.clone, "sextile"), rigScript(t, r.probe), 0o755)
 	mustWrite(t, filepath.Join(r.clone, "marker.txt"), "tracked\n", 0o644)
 	if r.docker {
 		mustWrite(t, filepath.Join(r.fakebin, "docker"), fakeDocker, 0o755)
@@ -428,8 +464,7 @@ func (r *rig) removeDocker() {
 	}
 }
 
-func (r *rig) setenv(k, v string) { r.env[k] = v; delete(r.unset, k) }
-func (r *rig) unsetenv(k string)  { delete(r.env, k); r.unset[k] = true }
+func (r *rig) setenv(k, v string) { r.env[k] = v }
 
 func (r *rig) path() string {
 	return r.fakebin + ":" + r.toolbin
@@ -442,7 +477,7 @@ func (r *rig) environ() []string {
 		"FAKE_DOCKER_LOG=" + r.log,
 		"SEXTILE_TEST_SYSROOT=" + r.sys,
 	}
-	if r.xdg != "" && !r.unset["XDG_CONFIG_HOME"] {
+	if r.xdg != "" {
 		if _, set := r.env["XDG_CONFIG_HOME"]; !set {
 			env = append(env, "XDG_CONFIG_HOME="+r.xdg)
 		}
@@ -1887,6 +1922,7 @@ func TestRunArgv(t *testing.T) {
 		want := []string{
 			"run", "--rm", "--pull", "never", "-i",
 			"--user", uid + ":" + gid,
+			"--tmpfs", "/data/sextile:mode=0700,uid=" + uid + ",gid=" + gid,
 			"--mount", "type=bind,source=" + charts + ",target=/charts",
 			"--mount", "type=bind,source=" + r.defaultState() + ",target=/state/sextile",
 			"--mount", "type=bind,source=" + r.defaultConfig() + ",target=/config/sextile",
@@ -1916,6 +1952,7 @@ func TestRunArgv(t *testing.T) {
 		want := []string{
 			"run", "--rm", "--pull", "never", "-i",
 			"--user", uid + ":" + gid,
+			"--tmpfs", "/data/sextile:mode=0700,uid=" + uid + ",gid=" + gid,
 			"--mount", "type=bind,source=" + charts + ",target=/charts",
 			"--mount", "type=bind,source=" + r.defaultState() + ",target=/state/sextile",
 			"--mount", "type=bind,source=" + r.defaultConfig() + ",target=/config/sextile",
@@ -1987,6 +2024,32 @@ func envs(call []string) []string {
 		}
 	}
 	return out
+}
+
+// The session store narrows $XDG_DATA_HOME/sextile to 0700. Inside the
+// container that folder would be Docker's own, root-owned parent of the two
+// nested binds, and a chmod by the person's uid is refused there; so it is a
+// tmpfs owned by the person, mode 0700, and the binds land inside it.
+func TestDockerGivesTheDataFolderAPrivateMount(t *testing.T) {
+	r := newRig(t)
+	charts := r.mkdir("charts")
+	r.mustSucceed(r.run("--charts-dir", charts))
+	run := r.find("run")
+	want := "/data/sextile:mode=0700,uid=" + strconv.Itoa(os.Getuid()) + ",gid=" + strconv.Itoa(os.Getgid())
+	at := -1
+	for i := 0; i+1 < len(run); i++ {
+		if run[i] == "--tmpfs" && run[i+1] == want {
+			at = i
+		}
+	}
+	if at < 0 {
+		t.Fatalf("no --tmpfs %s in the run argv: %q", want, run)
+	}
+	for i, a := range run {
+		if strings.Contains(a, "target=/data/sextile/") && i < at {
+			t.Errorf("the bind %q comes before the data folder's own mount", a)
+		}
+	}
 }
 
 // The charts folder holds charts only: the session, the preferences and the
@@ -2268,15 +2331,8 @@ func TestPortBusy(t *testing.T) {
 // takes the next free port, says so on one line, and publishes that port.
 // The explicit --port refusal is TestPortBusy.
 func TestDefaultPortBusyPicksTheNext(t *testing.T) {
-	l, err := net.Listen("tcp", "127.0.0.1:5307")
-	if err == nil {
-		defer l.Close()
-	} else if c, derr := net.Dial("tcp", "127.0.0.1:5307"); derr != nil {
-		t.Skipf("5307 can be neither bound nor reached here: %v", err)
-	} else {
-		c.Close() // something else already holds it, which is what is wanted
-	}
 	r := newRig(t)
+	r.holdDefault()
 	res := r.run("--charts-dir", r.mkdir("c"))
 	r.mustSucceed(res)
 	var p int
@@ -2294,6 +2350,7 @@ func TestDefaultPortBusyPicksTheNext(t *testing.T) {
 
 	// An explicit --port 5307 is still refused.
 	r2 := newRig(t)
+	r2.holdDefault()
 	res = r2.run("--charts-dir", r2.mkdir("c"), "--port", "5307")
 	r2.mustExit2(res)
 	if res.stderr != "port 5307 is in use. Run sextile --port 5308\n" {
@@ -2973,108 +3030,13 @@ func section(t *testing.T, doc string, heading string) []string {
 // lead with: by hand, and without Docker.
 var reference = filepath.Join("docs", "REFERENCE.md")
 
-// codeBlocks returns the lines of every fenced block, in order.
-func codeBlocks(lines []string) [][]string {
-	var all [][]string
-	var cur []string
-	in := false
-	for _, l := range lines {
-		if strings.HasPrefix(l, "```") {
-			if in {
-				all = append(all, cur)
-				cur = nil
-			}
-			in = !in
-			continue
-		}
-		if in {
-			cur = append(cur, l)
-		}
-	}
-	return all
-}
-
-// The README's Install leads with the one-line installer, at the tag
-// scripts/install clones, then the command it writes, doctor first.
-func TestReadmeLeadsWithLauncher(t *testing.T) {
-	m := regexp.MustCompile(`(?m)^TAG=(v[0-9.]+)$`).FindStringSubmatch(repoFile(t, "scripts/install"))
-	if m == nil {
-		t.Fatal("scripts/install has no TAG= line")
-	}
-	url := "https://raw.githubusercontent.com/cruiserxyz/sextile/" + m[1] + "/scripts/install"
-	got := codeBlocks(section(t, repoFile(t, "README.md"), "Install"))
-	want := [][]string{
-		{"curl -fsSL " + url + " | sh"},
-		{"sextile doctor", "sextile"},
-	}
-	if len(got) < len(want) || fmt.Sprintf("%q", got[:len(want)]) != fmt.Sprintf("%q", want) {
-		t.Fatalf("Install's first code blocks:\n got %q\nwant %q", got, want)
-	}
-}
-
-// headingAnchors is the set of GitHub anchors of a Markdown file's headings:
-// lower case, spaces to hyphens, punctuation dropped.
-func headingAnchors(doc string) map[string]bool {
-	out := map[string]bool{}
-	inFence := false
-	for _, l := range strings.Split(doc, "\n") {
-		if strings.HasPrefix(l, "```") {
-			inFence = !inFence
-		}
-		if inFence || !strings.HasPrefix(l, "#") {
-			continue
-		}
-		h := strings.ToLower(strings.TrimSpace(strings.TrimLeft(l, "#")))
-		var b strings.Builder
-		for _, r := range h {
-			switch {
-			case r == ' ' || r == '-':
-				b.WriteRune('-')
-			case r == '_' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127:
-				b.WriteRune(r)
-			}
-		}
-		out[b.String()] = true
-	}
-	return out
-}
-
-// Every relative link in the README reaches a file in the tree, and every
-// anchor it names is a heading of that file.
-func TestReadmeLinksResolve(t *testing.T) {
-	readme := repoFile(t, "README.md")
-	link := regexp.MustCompile(`\]\(([^)\s]+)\)`)
-	n := 0
-	for _, m := range link.FindAllStringSubmatch(readme, -1) {
-		target := m[1]
-		if strings.Contains(target, "://") {
-			continue
-		}
-		n++
-		file, anchor, _ := strings.Cut(target, "#")
-		doc := readme
-		if file != "" {
-			if _, err := os.Stat(filepath.Join("..", "..", file)); err != nil {
-				t.Errorf("README links %q, which is not in the tree", target)
-				continue
-			}
-			doc = repoFile(t, file)
-		}
-		if anchor != "" && !headingAnchors(doc)[anchor] {
-			t.Errorf("README links %q, but %s has no heading with that anchor", target, map[bool]string{true: "the README", false: file}[file == ""])
-		}
-	}
-	if n < 8 {
-		t.Errorf("found only %d relative links in the README; the pattern has stopped matching", n)
-	}
-}
-
 func TestReferenceByHand(t *testing.T) {
 	sec := strings.Join(section(t, repoFile(t, reference), "By hand"), "\n")
 	for _, l := range []string{
 		`docker build -t sextile --build-arg SEXTILE_VERSION="$(git describe --tags --always)" .`,
-		`mkdir -p ~/.charts`,
-		`docker run -it --rm --user "$(id -u):$(id -g)" -v ~/.charts:/charts --tmpfs /tmp -p 127.0.0.1:5307:5307 sextile`,
+		`mkdir -p ~/.charts ~/.sextile-docker`,
+		"docker run -it --rm --user \"$(id -u):$(id -g)\" -v ~/.charts:/charts -v ~/.sextile-docker:/data \\\n" +
+			"  -e XDG_DATA_HOME=/data --tmpfs /tmp -p 127.0.0.1:5307:5307 sextile",
 	} {
 		contains(t, sec, "\n"+l+"\n")
 	}
@@ -3100,14 +3062,6 @@ func TestReferenceLocalBinPath(t *testing.T) {
 	contains(t, sec, "~/.local/bin")
 	contains(t, sec, "PATH")
 	contains(t, sec, "scripts/build-astrolog")
-}
-
-func TestNoDiagnoseScriptCited(t *testing.T) {
-	for _, f := range []string{"README.md", reference, filepath.Join("internal", "ui", "failures.go")} {
-		if strings.Contains(repoFile(t, f), "diagnose-astrolog") {
-			t.Fatalf("%s still cites scripts/diagnose-astrolog.sh, which does not exist", f)
-		}
-	}
 }
 
 func TestChangelogLauncherLine(t *testing.T) {

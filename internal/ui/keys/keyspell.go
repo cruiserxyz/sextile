@@ -25,10 +25,6 @@ func Spell(names ...string) string {
 	return strings.Join(out, "/")
 }
 
-// LeaderSpelling is how a notice prints a leader sequence: the configured leader,
-// then the sequence as typed (`,l`, `,c d`).
-func LeaderSpelling(leader string, seq []string) string { return leader + ShowSeq(seq) }
-
 // ActionKey is the key the Keybindings popup prints for a command: its Ctrl
 // key (`<ctrl+o>`), else its comma form with the configured leader (`, O`,
 // `, c d`) when it has no Ctrl form, else the main screen's key when the entry
@@ -38,8 +34,7 @@ func ActionKey(c Context, e BindingEntry) string {
 		if cmd.ID != e.ID {
 			continue
 		}
-		if _, ok := CommandCtrl(cmd); ok {
-			k, _ := CommandCtrl(cmd)
+		if k, ok := CommandCtrl(cmd); ok {
 			return Spell(k)
 		}
 		seq := cmd.Letter
@@ -50,16 +45,6 @@ func ActionKey(c Context, e BindingEntry) string {
 	}
 	if e.Help {
 		return e.Binding.Help().Key
-	}
-	return ""
-}
-
-// BindingDesc is the description the context's table registers for an action.
-func BindingDesc(c Context, id BindingID) string {
-	for _, e := range c.Table {
-		if e.ID == id {
-			return e.Title
-		}
 	}
 	return ""
 }

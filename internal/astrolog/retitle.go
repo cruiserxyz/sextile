@@ -20,16 +20,39 @@ import (
 // in a private temp folder outside the charts folder, read back and removed.
 // Astrolog never reads src itself, and nothing is written beside it.
 func RetitleRecord(ctx context.Context, src, title, place string) ([]byte, error) {
-	if err := refuseControlChars("title", title); err != nil {
+	if err := checkRetitleLabels(title, place); err != nil {
 		return nil, err
+	}
+	if err := Available(); err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return nil, fmt.Errorf("astrolog: RetitleRecord: %w", err)
+	}
+	return RetitleRecordBytes(ctx, raw, title, place)
+}
+
+// checkRetitleLabels refuses a title or place that cannot be a label.
+func checkRetitleLabels(title, place string) error {
+	if err := refuseControlChars("title", title); err != nil {
+		return err
 	}
 	if err := refuseControlChars("place", place); err != nil {
-		return nil, err
+		return err
 	}
 	if err := CheckLabelLength("title", title); err != nil {
-		return nil, err
+		return err
 	}
 	if err := CheckLabelLength("place", place); err != nil {
+		return err
+	}
+	return nil
+}
+
+// RetitleRecordBytes is RetitleRecord for a record held in memory.
+func RetitleRecordBytes(ctx context.Context, raw []byte, title, place string) ([]byte, error) {
+	if err := checkRetitleLabels(title, place); err != nil {
 		return nil, err
 	}
 	dir, err := privateTempDir("sextile-retitle-*")
@@ -40,10 +63,10 @@ func RetitleRecord(ctx context.Context, src, title, place string) ([]byte, error
 	if err := Available(); err != nil {
 		return nil, err
 	}
-	raw, err := os.ReadFile(src)
-	if err != nil {
-		return nil, fmt.Errorf("astrolog: RetitleRecord: %w", err)
-	}
+	return retitleBytes(ctx, dir, raw, title, place)
+}
+
+func retitleBytes(ctx context.Context, dir string, raw []byte, title, place string) ([]byte, error) {
 	guarded, _, err := guardChart(string(raw))
 	if err != nil {
 		return nil, fmt.Errorf("astrolog: RetitleRecord: %w", err)
@@ -68,7 +91,7 @@ func writeRecord(ctx context.Context, argv []string, name, dir, file string) err
 	if err := Available(); err != nil {
 		return err
 	}
-	out, _, err := spawn(ctx, newExempt("retitle: rewrites a chart RECORD (name, moment, place) and prints no positions or aspects", argv...).inDir(dir))
+	out, _, err := spawn(ctx, newExempt("retitle: rewrites a chart RECORD (name, moment, place) and prints no positions or aspects", argv...).inDir(dir).writer())
 	if err != nil {
 		if errors.Is(err, ErrNotInstalled) {
 			return err
