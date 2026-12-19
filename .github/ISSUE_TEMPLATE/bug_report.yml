@@ -18,7 +18,7 @@ body:
     attributes:
       label: Sextile and Astrolog versions
       description: Paste the output of `sextile --version`.
-      placeholder: "sextile 0.1.5, astrolog 8.00"
+      placeholder: "sextile 0.1.6, astrolog 8.00"
     validations:
       required: true
 

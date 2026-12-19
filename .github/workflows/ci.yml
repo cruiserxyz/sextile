@@ -8,6 +8,10 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      # The stored screen frames hold the time zone, Astrolog folder and data
+      # files of the machine they were made on; every other check runs here.
+      SEXTILE_SCREEN_PICTURES: "off"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -34,6 +34,16 @@ func TestTempFilesIgnoreTMPDIR(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(shim, "astrolog"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// A stand-in stdbuf does what the Rust coreutils' stdbuf does: it unpacks
+	// its library into a folder of its own in TMPDIR and leaves it there.
+	realStdbuf, err := exec.LookPath("stdbuf")
+	if err != nil {
+		t.Fatalf("no stdbuf, which the pool starts Astrolog through: %v", err)
+	}
+	stdbufScript := "#!/bin/sh\nmkdir \"${TMPDIR:-/tmp}/.tmpSTDBUF\" || exit 1\nexec " + shellQuote(realStdbuf) + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(shim, "stdbuf"), []byte(stdbufScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TMPDIR", charts)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -52,6 +62,10 @@ func TestTempFilesIgnoreTMPDIR(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer in.kill()
+	// What stdbuf leaves lies in the instance's own folder, and goes with it.
+	if _, err := os.Stat(filepath.Join(in.dir, ".tmpSTDBUF")); err != nil {
+		t.Errorf("stdbuf's folder is not in the instance's folder: %v", err)
+	}
 	if during := folderSnapshot(t, charts); during != before {
 		t.Errorf("while the pool's Astrolog ran, the charts folder held\n%s", during)
 	}
@@ -63,6 +77,10 @@ func TestTempFilesIgnoreTMPDIR(t *testing.T) {
 		if name != "Anna.as" {
 			t.Errorf("while Astrolog ran, the charts folder held %s", name)
 		}
+	}
+	in.kill()
+	if _, err := os.Stat(in.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the instance's folder %s outlived it: %v", in.dir, err)
 	}
 	if after := folderSnapshot(t, charts); after != before {
 		t.Errorf("the charts folder changed:\n--- before\n%s\n--- after\n%s", before, after)

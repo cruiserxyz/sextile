@@ -588,7 +588,14 @@ func TestAStartTakesNothingFromTheOldPreferences(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(h.fake, "astrolog"), []byte("#!/bin/sh\necho \"$@\" >> \"$FAKE_MARK\"\nexec '"+real+"' \"$@\"\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
+		// The start reads the city list: the one this test's machine has,
+		// wherever it lies.
+		atlas, err := location.AtlasPath()
+		if err != nil {
+			t.Fatalf("no city list: %v", err)
+		}
 		cmd := h.command(bin)
+		cmd.Env = append(cmd.Env, "SEXTILE_ATLAS_PATH="+atlas)
 		cmd.Stdin = nil
 		in, err := cmd.StdinPipe()
 		if err != nil {

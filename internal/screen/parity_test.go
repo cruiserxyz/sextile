@@ -25,9 +25,16 @@ import (
 // drawn that means to show the same thing is held to showing it byte for
 // byte. SCREEN_PARITY_STORE=1 with a whole run (no -run, no shards) stores
 // what it drew instead of comparing it.
+//
+// The frames hold what the machine they were stored on draws: its time zone,
+// its Astrolog's folder and the data files that Astrolog has. On GitHub's
+// runner (GITHUB_ACTIONS=true) SEXTILE_SCREEN_PICTURES=off leaves the
+// comparison out; every other check of the tests runs. Anywhere else the
+// setting is refused, so the comparison cannot be left out unseen.
 const (
 	parityPath     = "testdata/parity/frames.gz"
 	envParityStore = "SCREEN_PARITY_STORE"
+	envParityOff   = "SEXTILE_SCREEN_PICTURES"
 )
 
 var parity = struct {
@@ -100,7 +107,11 @@ func parityCheck(t *testing.T) {
 	got := parity.drawn[t]
 	delete(parity.drawn, t)
 	parity.last[name] = got
-	if t.Failed() || os.Getenv(envParityStore) == "1" {
+	if os.Getenv(envParityOff) != "" && os.Getenv("GITHUB_ACTIONS") != "true" {
+		t.Errorf("parity: %s=%q is for GitHub's runner only", envParityOff, os.Getenv(envParityOff))
+		return
+	}
+	if t.Failed() || os.Getenv(envParityStore) == "1" || os.Getenv(envParityOff) == "off" {
 		return
 	}
 	if !parity.loaded {

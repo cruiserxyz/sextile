@@ -318,6 +318,10 @@ func startInstance(ctx context.Context, timeout time.Duration) (*instance, error
 	}
 	in.cmd = astrologCommand(context.Background(), []string{stdbuf, "-oL"}, "-Q0")
 	in.cmd.Dir = dir
+	// A stdbuf may unpack its library into a folder of its own in TMPDIR and
+	// leave it there (the Rust coreutils' does): its TMPDIR is the instance's
+	// private folder, which goes with the instance.
+	in.cmd.Env = append(in.cmd.Environ(), "TMPDIR="+dir)
 	in.cmd.Stdin, in.cmd.Stdout, in.cmd.Stderr = inR, outW, errW
 	if err := in.cmd.Start(); err != nil {
 		return failStart(err)

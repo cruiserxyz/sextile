@@ -1,6 +1,6 @@
 # Sextile reference
 
-This is the reference for Sextile 0.1.5. It covers the screen, the keyboard, chart files, calculations, settings and known limitations.
+This is the reference for Sextile 0.1.6. It covers the screen, the keyboard, chart files, calculations, settings and known limitations.
 
 For a first walk through the program, start with [Your first chart](../README.md#your-first-chart) in the README. For a page to keep beside the keyboard, see the [cheat sheet](CHEATSHEET.md).
 
@@ -1914,7 +1914,7 @@ When startup stops before anything in the session has been touched, Sextile conf
 
 ## Limits
 
-**Seven known faults give no warning on screen.** The [changelog](../CHANGELOG.md) lists all seven under **Known faults** in 0.1.5, together with what you can do about each.
+**Seven known faults give no warning on screen.** The [changelog](../CHANGELOG.md) lists all seven under **Known faults** in 0.1.6, together with what you can do about each.
 
 The remaining limits and their remedies are grouped below.
 

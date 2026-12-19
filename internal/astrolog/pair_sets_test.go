@@ -394,16 +394,33 @@ func TestPairEmptySetsOverABandThatDrawsBodies(t *testing.T) {
 // object of the registry on one side and all but one on the other runs with no
 // warning, and its rows equal the reference.
 func TestPairExpressionOverEveryObject(t *testing.T) {
+	needAstrolog(t)
 	reg := testRegistry(t)
-	var all, most []int
+	// The planetary moons' files are an option of the install: the call goes
+	// over every object Astrolog has a file for, the expression over all.
+	av, err := ProbeAvailability(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all, most, hasAll, hasMost []int
 	for _, o := range reg {
 		all = append(all, o.Number)
 		if o.Number != pairChiron {
 			most = append(most, o.Number)
 		}
+		if av.IsAbsent(o.Number) {
+			continue
+		}
+		hasAll = append(hasAll, o.Number)
+		if o.Number != pairChiron {
+			hasMost = append(hasMost, o.Number)
+		}
 	}
-	if len(all) < 100 {
-		t.Fatalf("the test registry holds %d objects", len(all))
+	if av.IsAbsent(pairChiron) {
+		t.Fatal("Astrolog has no file for Chiron: the two sets would be the same, and the pair's filter would not be sent")
+	}
+	if len(hasAll) < 100 {
+		t.Fatalf("Astrolog has files for %d of the registry's objects", len(hasAll))
 	}
 	sets := PairSets{First: most, Second: all}
 	if got := len(pairExpression(sets)); got < 3000 {
@@ -411,9 +428,10 @@ func TestPairExpressionOverEveryObject(t *testing.T) {
 	}
 	// Two moments inside every file Astrolog has: any warning is a fault.
 	p := pairOf{recipe.Synastry, pairChartC, pairChartD}
-	spec := p.spec(t, sets)
-	got := pairRows(t, spec, sets, recipe.Aspects{})
-	want := within(plainRows(t, spec, recipe.Aspects{}).rows, most, all)
+	has := PairSets{First: hasMost, Second: hasAll}
+	hasSpec := p.spec(t, has)
+	got := pairRows(t, hasSpec, has, recipe.Aspects{})
+	want := within(plainRows(t, hasSpec, recipe.Aspects{}).rows, hasMost, hasAll)
 	if len(want) == 0 {
 		t.Fatal("the reference holds no row")
 	}
@@ -422,6 +440,7 @@ func TestPairExpressionOverEveryObject(t *testing.T) {
 	}
 	// The same sets as strings: more bodies than a macro can name go as the
 	// complement, and every call of the pair is built.
+	spec := p.spec(t, sets)
 	for _, proj := range []recipe.Projection{recipe.AspectsRawReport(), recipe.WheelImage{Render: recipe.DefaultWheelRender()}} {
 		plan, err := CompilePair(spec, sets, proj)
 		if err != nil {

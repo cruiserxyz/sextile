@@ -46,13 +46,13 @@ The keyboard is the way around. Press `,` to see the commands of the place you a
 
 ## Where the project stands
 
-**Version 0.1.5.** The screen was rebuilt from the ground up for this release. Sextile is a young project maintained by one person.
+**Version 0.1.6.** The screen was rebuilt from the ground up for this release. Sextile is a young project maintained by one person.
 
 Some things to know before you install it:
 
 - **Birth data.** There is no form for birth data. Make a chart from a date, a time and a city, or open an [Astrolog chart file](docs/REFERENCE.md#use-your-own-chart-files) of your own.
 - **Coordinates.** A place's longitude and latitude cannot be typed in on the screen. A place comes from the atlas, by its city, from an Astrolog chart file, or, for Now, from the settings file.
-- **Calculation.** Seven known faults give no warning on screen. One example: when a planet file is missing, Astrolog falls back on its less precise built-in formulas, and Sextile does not say so. [The changelog](CHANGELOG.md) lists all seven, under Known faults in 0.1.5, each with what you can do.
+- **Calculation.** Seven known faults give no warning on screen. One example: when a planet file is missing, Astrolog falls back on its less precise built-in formulas, and Sextile does not say so. [The changelog](CHANGELOG.md) lists all seven, under Known faults in 0.1.6, each with what you can do.
 - **Its own files.** The form of sessions and settings may still change.
 
 [Known limitations and workarounds](docs/REFERENCE.md#limits) · [What changed in each release](CHANGELOG.md)
@@ -81,10 +81,10 @@ You need Docker 28 or newer, `git` and `curl`. On Windows, type the commands bel
 
 ### 1. Install Sextile
 
-Start Docker first. This line downloads the install script from this repository and runs it. Before running it, you can inspect the [install script for version 0.1.5](https://github.com/cruiserxyz/sextile/blob/v0.1.5/scripts/install). It puts Sextile into `~/.local/share/sextile/app` and adds a `sextile` command in `~/.local/bin`. It starts nothing and changes no settings.
+Start Docker first. This line downloads the install script from this repository and runs it. Before running it, you can inspect the [install script for version 0.1.6](https://github.com/cruiserxyz/sextile/blob/v0.1.6/scripts/install). It puts Sextile into `~/.local/share/sextile/app` and adds a `sextile` command in `~/.local/bin`. It starts nothing and changes no settings.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cruiserxyz/sextile/v0.1.5/scripts/install | sh
+curl -fsSL https://raw.githubusercontent.com/cruiserxyz/sextile/v0.1.6/scripts/install | sh
 ```
 
 ### 2. Check your computer
